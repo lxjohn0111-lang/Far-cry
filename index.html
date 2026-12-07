@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>OMERTÀ: Isla Paraíso</title>
+  <meta name="description" content="Open-world first-person mafia action on a sun-drenched Caribbean island." />
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="ui"></div>
+  <div id="loading">
+    <div class="ld-bg"></div>
+    <div class="ld-center">
+      <div class="ld-rose">
+        <svg viewBox="0 0 100 100" width="84" height="84"><g fill="none" stroke="#e8c27a" stroke-width="3"><circle cx="50" cy="50" r="44"/><path d="M50 22c10 8 14 16 0 26c-14-10-10-18 0-26z"/><path d="M50 48c16-6 26 2 22 14c-12 4-20-2-22-14z"/><path d="M50 48c-16-6-26 2-22 14c12 4 20-2 22-14z"/><path d="M50 52v30"/><path d="M50 70c8-2 12-6 14-12"/></g></svg>
+      </div>
+      <h1 class="ld-title">OMERTÀ</h1>
+      <div class="ld-sub">ISLA PARAÍSO</div>
+      <div class="ld-bar"><div id="ld-fill"></div></div>
+      <div id="ld-status">Preparing the island…</div>
+      <div id="ld-tip"></div>
+    </div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
