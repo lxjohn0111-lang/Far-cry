@@ -60,6 +60,19 @@ export function gunMaterials() {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = ((x >> 1) + (y >> 1)) % 2 ? 150 : 100; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 1, 1); }
   }, false);
   weave.wrapS = weave.wrapT = THREE.RepeatWrapping; weave.repeat.set(30, 30);
+  // sun-tanned skin: blotchy warm/cool variation + pores for the bump channel
+  const skinTex = canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 60; i++) { const r = 6 + R() * 18; const warm = R() < 0.55; g.fillStyle = warm ? `rgba(200,110,90,${0.05 + R() * 0.06})` : `rgba(120,110,90,${0.04 + R() * 0.05})`; g.beginPath(); g.arc(R() * w, R() * h, r, 0, 6.28); g.fill(); }
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(110,60,40,${R() * 0.12})`; g.fillRect(R() * w, R() * h, 1, 1); }
+  });
+  skinTex.wrapS = skinTex.wrapT = THREE.RepeatWrapping; skinTex.repeat.set(2, 2);
+  const pores = canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = 'rgb(128,128,128)'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1600; i++) { const v = 90 + R() * 30 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(R() * w, R() * h, 1, 1); }
+    for (let i = 0; i < 40; i++) { g.strokeStyle = 'rgba(100,100,100,0.5)'; g.lineWidth = 0.6; const y = R() * h; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(w * 0.3, y + R() * 6 - 3, w * 0.6, y + R() * 6 - 3, w, y); g.stroke(); }
+  }, false);
+  pores.wrapS = pores.wrapT = THREE.RepeatWrapping; pores.repeat.set(5, 5);
   const paper = canvasTexture(512, 256, (g, w, h) => {
     g.fillStyle = '#b3202c'; g.fillRect(0, 0, w, h);
     for (let x = 0; x < w; x += 64) { g.fillStyle = '#e8c27a'; g.fillRect(x, 0, 14, h); }
@@ -90,8 +103,8 @@ export function gunMaterials() {
     leather: new THREE.MeshStandardMaterial({ color: 0x3a2214, roughness: 0.7 }),
     feather: new THREE.MeshStandardMaterial({ color: 0xc83040, roughness: 0.8, side: THREE.DoubleSide }),
     // character / arm materials
-    skin: new THREE.MeshPhysicalMaterial({ color: 0xc08a68, roughness: 0.52, sheen: 0.6, sheenColor: new THREE.Color(0xff8a6a), sheenRoughness: 0.55 }),
-    nail: new THREE.MeshPhysicalMaterial({ color: 0xe8c0b0, roughness: 0.25, clearcoat: 0.8 }),
+    skin: new THREE.MeshPhysicalMaterial({ color: 0xa8714f, map: skinTex, bumpMap: pores, bumpScale: 0.35, roughness: 0.58, sheen: 0.25, sheenColor: new THREE.Color(0xc8785a), sheenRoughness: 0.6 }),
+    nail: new THREE.MeshPhysicalMaterial({ color: 0xd8b0a0, roughness: 0.3, clearcoat: 0.6 }),
     jacket: new THREE.MeshPhysicalMaterial({ map: fabric, roughness: 0.85, sheen: 1, sheenColor: new THREE.Color(0x8a8aa0), sheenRoughness: 0.7, bumpMap: weave, bumpScale: 0.5 }),
     shirt: new THREE.MeshPhysicalMaterial({ color: 0xf2efe8, roughness: 0.7, sheen: 0.5, sheenColor: new THREE.Color(0xffffff), bumpMap: weave, bumpScale: 0.3 }),
     bandage: new THREE.MeshStandardMaterial({ color: 0xf0ebe0, roughness: 0.95, bumpMap: weave, bumpScale: 1.2, side: THREE.DoubleSide }),

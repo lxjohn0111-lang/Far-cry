@@ -30,7 +30,7 @@
 #menu .btn2:disabled { opacity: .35; cursor: default; }
 #menu .btn2.red { color: #ff9c90; border-color: rgba(255,90,74,.6); }
 /* map */
-#menu .mapwrap { position: relative; flex: 1; min-height: 0; border: 1px solid rgba(232,194,122,.25); overflow: hidden; background: #0d2a38; }
+#menu .mapwrap { position: relative; flex: 1; min-height: 0; border: 1px solid rgba(232,194,122,.25); overflow: hidden; background: #0f3c64; box-shadow: inset 0 0 80px rgba(0,0,0,.45); }
 #menu .mapwrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
 #menu .mapside { width: 300px; }
 #menu .legend div { font-size: 13px; margin: 5px 0; color: rgba(255,255,255,.8); display: flex; align-items: center; gap: 8px; }
@@ -50,6 +50,7 @@
 #menu .set { display: flex; align-items: center; gap: 14px; margin: 12px 0; font-size: 15px; }
 #menu .set label { width: 220px; color: rgba(255,255,255,.8); }
 #menu .set input[type=range] { flex: 1; max-width: 300px; accent-color: var(--gold); }
+#menu input[type=checkbox] { accent-color: var(--gold); width: 18px; height: 18px; }
 #menu .set select { background: #1a120c; color: #fff; border: 1px solid rgba(232,194,122,.4); padding: 6px 10px; font: 500 14px 'Barlow'; }
 #menu .set .val { width: 50px; color: var(--gold2); font-weight: 600; }
 #menu .big { font: 700 44px 'Oswald'; color: var(--cream); letter-spacing: .06em; }

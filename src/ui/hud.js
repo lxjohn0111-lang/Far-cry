@@ -114,6 +114,8 @@ export class HUD {
   update(dt) {
     const P = G.player, W = G.weapons, $ = this.$;
     if (!P) return;
+    const hintOff = P.dead || G.inMenu;
+    if (hintOff !== this._hintOff) { this._hintOff = hintOff; $.hint.style.visibility = hintOff ? 'hidden' : ''; }
     // money / rank
     const eco = G.economy;
     if (eco) {
@@ -235,10 +237,21 @@ export class HUD {
       const p = _v.set(o.pos.x, (o.pos.y ?? G.hm.heightAt(o.pos.x, o.pos.z)) + 2.2, o.pos.z);
       const dist = Math.hypot(o.pos.x - P.pos.x, o.pos.z - P.pos.z);
       let on = this.worldToScreen(p, S);
-      if (!on) { // clamp to screen edge
-        const v = p.clone().project(G.camera); S.x = (-v.x * 0.5 + 0.5) * W; S.y = H * 0.85;
+      if (on && (S.x < 50 * d || S.x > W - 50 * d || S.y < 70 * d || S.y > H - 90 * d)) on = false;
+      let edgeA = null;
+      if (!on) { // off-screen / behind: ride an ellipse around the screen edge, pointing the way
+        const cs = p.clone().applyMatrix4(G.camera.matrixWorldInverse);
+        edgeA = Math.atan2(-cs.y, cs.x);
+        if (cs.z > 0 && Math.abs(cs.x) < 0.5) edgeA = Math.PI / 2; // straight behind: bottom centre
+        S.x = W / 2 + Math.cos(edgeA) * (W / 2 - 70 * d); S.y = H / 2 + Math.sin(edgeA) * (H / 2 - 95 * d);
+        S.y = Math.min(S.y, H - 130 * d);
       }
-      S.x = clamp(S.x, 40 * d, W - 40 * d); S.y = clamp(S.y, 60 * d, H - 60 * d);
+      S.x = clamp(S.x, 50 * d, W - 50 * d); S.y = clamp(S.y, 70 * d, H - 90 * d);
+      if (edgeA !== null) {
+        g.save(); g.translate(S.x + Math.cos(edgeA) * 22 * d, S.y + Math.sin(edgeA) * 22 * d); g.rotate(edgeA);
+        g.fillStyle = 'rgba(245,215,155,.9)'; g.beginPath(); g.moveTo(8 * d, 0); g.lineTo(-4 * d, -6 * d); g.lineTo(-4 * d, 6 * d); g.closePath(); g.fill();
+        g.restore();
+      }
       const pulse = 1 + Math.sin(G.realTime * 4) * 0.08;
       g.save(); g.translate(S.x, S.y); g.scale(pulse * d, pulse * d);
       g.fillStyle = '#f5d79b'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 2;

@@ -6,6 +6,34 @@
 import * as THREE from 'three';
 import { G } from '../core/ctx.js';
 import { clamp, lerp, damp, dampAngle, angleDiff, mulberry32 } from '../core/math.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Collapse every static mesh under `group` (except `skip` subtrees) into one
+// multi-material mesh: ~50 draw calls per car become ~10.
+const _mm = new THREE.Matrix4(), _inv = new THREE.Matrix4();
+function mergeByMaterial(group, skip = new Set()) {
+  group.updateMatrixWorld(true);
+  _inv.copy(group.matrixWorld).invert();
+  const byMat = new Map(), victims = [];
+  group.traverse(o => {
+    if (!o.isMesh || o === group) return;
+    for (let p = o; p && p !== group; p = p.parent) if (skip.has(p)) return;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    g.applyMatrix4(_mm.multiplyMatrices(_inv, o.matrixWorld));
+    if (!byMat.has(o.material)) byMat.set(o.material, []);
+    byMat.get(o.material).push(g); victims.push(o);
+  });
+  if (victims.length < 2) return null;
+  for (const o of victims) o.parent.remove(o);
+  const mats = [...byMat.keys()], geos = mats.map(m => mergeGeometries(byMat.get(m), false));
+  const merged = mergeGeometries(geos, true);
+  const mesh = new THREE.Mesh(merged, mats); mesh.castShadow = true; mesh.receiveShadow = true;
+  group.add(mesh);
+  return mesh;
+}
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 
@@ -225,6 +253,12 @@ function buildModel(kind, color, color2) {
   for (let i = 0; i < 3; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.012, 0.012), S.military ? mats().dark : mats().chrome); sp.position.set(Math.cos(i * 2.09 - 1.57) * 0.09, Math.sin(i * 2.09 - 1.57) * 0.09, 0); sp.rotation.z = i * 2.09 - 1.57; sw.add(sp); }
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 12).rotateX(Math.PI / 2), mats().chrome); sw.add(hub);
   body.add(sw); parts.steering = sw;
+  // each car owns its headlight material (switched on per car at night)
+  const head = parts.lightsF[0]?.material.clone();
+  for (const l of parts.lightsF) l.material = head;
+  mergeByMaterial(body, new Set([sw, ...parts.lightsF]));
+  mergeByMaterial(sw);
+  for (const w of parts.wheels) mergeByMaterial(w.w);
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return { root, parts };
 }
@@ -556,7 +590,8 @@ export class Vehicle {
     if (this.driverNpc) { this.driverNpc.char.seat = null; G.npcs.knockOut(this.driverNpc, this.fwd.clone(), 'explosion'); this.driverNpc = null; }
     if (this.crew) { this.crew = 0; G.economy?.addXP(60, 'Vehicle destroyed'); }
     this.driver = null; this.ai = null;
-    this.root.traverse(o => { if (o.isMesh && o.material !== mats().tyre) o.material = mats().wreck; });
+    const wr = (m) => m === mats().tyre ? m : mats().wreck;
+    this.root.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(wr) : wr(o.material); });
     this.vel.y = 0; this.vy = 7; this.grounded = false;
     this.deadT = 0;
     G.events.emit('vehicle:destroyed', this);
@@ -764,6 +799,7 @@ export class Vehicles {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const v = this.list[i];
       const d2 = (v.pos.x - P.pos.x) ** 2 + (v.pos.z - P.pos.z) ** 2;
+      v.root.visible = d2 < 330 * 330 || v === P.inVehicle;
       // sleep far parked cars
       if (!v.driver && !v.dead && d2 > 160 * 160 && Math.abs(v.speed) < 0.1) continue;
       v.update(dt);

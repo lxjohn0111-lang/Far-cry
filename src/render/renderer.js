@@ -198,6 +198,15 @@ export class Renderer {
     if (this.fpsAvg < 40) s -= 0.1; else if (this.fpsAvg < 50) s -= 0.05; else if (this.fpsAvg > 58) s += 0.05;
     s = clamp(s, 0.45, q.maxPixel);
     if (Math.abs(s - this.pixelScale) > 0.01) { this.pixelScale = s; this.resize(); }
+    // still struggling at minimum resolution: step the auto-picked tier down once
+    if (s <= 0.5 && this.fpsAvg < 30 && !G.inMenu && G.started) this.slowT = (this.slowT || 0) + 1.5; else this.slowT = 0;
+    const tiers = ['low', 'medium', 'high', 'ultra'], ti = tiers.indexOf(this.qualityName);
+    if (this.slowT >= 9 && ti > 0 && (G.settings?.quality ?? 'auto') === 'auto') {
+      this.slowT = 0;
+      this.setQuality(tiers[ti - 1]);
+      G.sky?.setQuality?.(this.quality);
+      G.ui?.toast(`Graphics set to ${tiers[ti - 1]} for a smoother game (change it in Settings).`, 'info');
+    }
   }
 
   render(dt) {

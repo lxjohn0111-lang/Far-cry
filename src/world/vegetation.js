@@ -498,7 +498,7 @@ class GrassField {
     const idx = [];
     for (let b = 0; b < 5; b++) {
       const a = R.range(0, Math.PI * 2), ox = R.range(-0.18, 0.18), oz = R.range(-0.18, 0.18);
-      const h = R.range(0.35, 0.75), w = R.range(0.035, 0.06), bend = R.range(0.1, 0.3);
+      const h = R.range(0.3, 0.62), w = R.range(0.022, 0.04), bend = R.range(0.1, 0.3);
       const dx = Math.cos(a), dz = Math.sin(a);
       const base = pos.length / 3;
       const segs = 3;
@@ -553,7 +553,7 @@ if (gh < 0.5) sc = 0.0;
 float rot = h1 * 6.2831;
 float cr = cos(rot), sr = sin(rot);
 vec3 lp = vec3(position.x * cr - position.z * sr, position.y, position.x * sr + position.z * cr);
-float big = 0.7 + hash12(cellId + 7.1) * 0.8;
+float big = 0.65 + hash12(cellId + 7.1) * 0.55;
 lp *= sc * big;
 float t2 = aTip * aTip;
 float wv = sin(uTime * 2.1 + wp.x * 0.35 + wp.y * 0.21) * 0.5 + sin(uTime * 3.7 + wp.x * 0.9) * 0.18;

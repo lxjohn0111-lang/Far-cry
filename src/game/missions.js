@@ -451,6 +451,8 @@ class Run {
     const n = G.npcs.spawn(type, x, z, { mission: this.def.id, ...opts });
     if (opts.state === 'cower') { n.state = 'cower'; n.cowerT = 1e9; }
     if (opts.label) n.label = opts.label;
+    // street crews outside outposts don't scan the horizon: they notice you up close
+    if (n.faction === 'serpent' && !n.outpost) n.passiveR = opts.passiveR ?? 24;
     this.npcs[key] = n;
     if (n.faction === 'valenti' && opts.label) this.markNpc(n, opts.label, '#7bd0ff', 50);
     return n;
@@ -486,7 +488,7 @@ export class Missions {
     this.done = new Set(); this.run = null; this.contracts = []; this.contractsDone = 0;
     this.rng = Math.random;
     this.family = {}; this.familyGiver = null;
-    G.events.on('player:ko', () => { if (this.run) this.fail('You were knocked out.'); });
+    G.events.on('player:ko', () => { G.ui.clearSubs(); if (G.cine) { G.cine = null; G.ui.cinematic(false); } });
   }
   serialize() { return { done: [...this.done], contractsDone: this.contractsDone }; }
   load(d) { if (!d) return; for (const id of d.done || []) this.done.add(id); this.contractsDone = d.contractsDone || 0; }
@@ -649,6 +651,7 @@ export class Missions {
   update(dt) {
     if (!G.player) return;
     this.updateFamily();
+    if (G.player.dead) return; // the mission waits while Luca is knocked out
     const R = this.run;
     if (!R) { if ((this._objT = (this._objT || 0) - dt) <= 0) { this._objT = 1; G.ui.setObjective(this._idleObjective()); } return; }
     R.updateMarks();

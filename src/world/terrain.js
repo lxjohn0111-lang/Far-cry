@@ -109,7 +109,7 @@ vec4 aG = vec4(0.), nG = vec4(0.5,0.5,1.,0.5), aS = aG, nS = nG, aD = aG, nD = n
 if (wG > 0.005) sampleLayer(0.0, P / 5.0, P / 23.0, farK, aG, nG);
 if (wS > 0.005) sampleLayer(1.0, P / 6.0, P / 27.0, farK, aS, nS);
 if (wD > 0.005) sampleLayer(2.0, P / 5.5, P / 25.0, farK, aD, nD);
-if (wP > 0.005) sampleLayer(4.0, P / 3.2, P / 3.2, 0.0, aP, nP);
+if (wP > 0.005) sampleLayer(4.0, P / 2.3, P / 2.3, 0.0, aP, nP);
 if (wR > 0.005) {
   vec3 bw = pow(abs(Nw), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
   vec4 a1 = texture(uAlb, vec3(vWP.zy / 9.0, 3.0)), a2 = texture(uAlb, vec3(vWP.xz / 9.0, 3.0)), a3 = texture(uAlb, vec3(vWP.xy / 9.0, 3.0));

@@ -160,7 +160,7 @@ export class Menu {
     const w = cv.clientWidth * devicePixelRatio, h = cv.clientHeight * devicePixelRatio;
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const g = cv.getContext('2d');
-    g.fillStyle = '#0d2a38'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#0f3c64'; g.fillRect(0, 0, w, h);
     const [x0, y0] = this._w2m(-WORLD_HALF, -WORLD_HALF), [x1, y1] = this._w2m(WORLD_HALF, WORLD_HALF);
     g.imageSmoothingEnabled = true; g.drawImage(M.img, x0, y0, x1 - x0, y1 - y0);
     const dpr = devicePixelRatio;

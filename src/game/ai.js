@@ -216,7 +216,7 @@ export class NPCManager {
     let best = null, bestScore = 0;
     const range = (T.sniper ? 150 : 55) * (G.sky?.isNight ? 0.6 : 1);
     if (n.hostileToPlayer && !P.dead && !P.hidden) {
-      const s = this.canSee(n, P, range * (n.alert === 'combat' ? 1.6 : 1));
+      const s = this.canSee(n, P, n.passiveR && n.alert === 'calm' ? Math.min(range, n.passiveR) : range * (n.alert === 'combat' ? 1.6 : 1));
       if (s > 0) {
         const vis = P.inVehicle ? 1.2 : P.visibility;
         const close = n.dist2(P.pos) < 9 ? 3 : 1;
