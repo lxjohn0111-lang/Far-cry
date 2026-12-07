@@ -212,16 +212,19 @@ void layer(vec2 uv, out vec3 col, out float rough, out float h){
   col = mix(col, vec3(.3, .28, .22), dirt * .3);
   h = .5; rough = .06 + dirt * .3;
 }` },
-  { name: 'tiles', nstrength: 5, code: `
+  { name: 'tiles', nstrength: 4, code: `
 void layer(vec2 uv, out vec3 col, out float rough, out float h){
-  vec2 p = uv * 8.; vec2 f = fract(p); vec2 c = mod(floor(p), 8.);
+  vec2 p = uv * 8.; vec2 f = fract(p); vec2 c = floor(p);
+  float rnd = fract(sin(dot(mod(c, 8.), vec2(12.9898, 78.233))) * 43758.5453);
   float chk = mod(c.x + c.y, 2.);
   float edge = max(abs(f.x - .5), abs(f.y - .5));
-  float tile = smoothstep(.5, .47, edge);
-  float n = tfbm(uv, 8., 4);
-  vec3 a = vec3(.85, .82, .74), b = vec3(.42, .22, .16);
-  col = mix(vec3(.5, .48, .45), mix(a, b, chk) * (.88 + n * .2), tile);
-  h = tile; rough = mix(.9, .35, tile);
+  float tile = smoothstep(.5, .46, edge);
+  float n = tfbm(uv, 8., 4), n2 = tfbm(uv * 4., 32., 3);
+  vec3 a = vec3(.62, .40, .28), b = vec3(.55, .33, .22);
+  vec3 tc = mix(a, b, chk * .6 + rnd * .4) * (.86 + n * .22) * (.94 + n2 * .1);
+  tc = mix(tc, vec3(.66, .58, .48), smoothstep(.55, .8, n) * .35);
+  col = mix(vec3(.46, .43, .38), tc, tile);
+  h = tile * (.85 + rnd * .15); rough = mix(.92, .55, tile);
 }` },
 ];
 

@@ -1,0 +1,318 @@
+// HUD: compass with markers, segmented health, ammo & gear, dynamic crosshair,
+// hit markers, detection arcs, damage indicators, world markers (tagged
+// enemies / objectives / loot), subtitles, toasts, banners, scope & KO screen.
+import * as THREE from 'three';
+import './hud.css';
+import { G } from '../core/ctx.js';
+import { clamp, lerp, fmtMoney } from '../core/math.js';
+import { WEAPONS } from '../game/gundefs.js';
+
+const _v = new THREE.Vector3();
+const el = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; if (parent) parent.appendChild(e); return e; };
+
+export class HUD {
+  constructor() {
+    const root = el('div', null, document.getElementById('ui')); root.id = 'hud';
+    this.root = root;
+    this.cv = el('canvas', null, root); this.cv.id = 'hud-canvas';
+    this.g = this.cv.getContext('2d');
+    root.insertAdjacentHTML('beforeend', `
+      <div id="bars"></div>
+      <div id="scope"></div>
+      <div id="compass"><div class="strip"></div></div><div id="compass-center"></div>
+      <div id="heat"><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div></div>
+      <div id="money" class="sh"><span class="v">$0</span><span class="delta"></span></div>
+      <div id="rank" class="sh"><span class="r">Picciotto</span><div class="bar"><div class="fill"></div></div></div>
+      <div id="clock" class="sh"></div>
+      <div id="objective" class="sh"><div class="mname"></div><div class="otext"></div><div class="odist"></div></div>
+      <div id="toasts"></div>
+      <div id="banner"><div class="b1"></div><div class="b2"></div><div class="line"></div><div class="b3"></div></div>
+      <div id="xpfloat"></div>
+      <div id="vendetta" class="sh"><svg class="ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="3"/><circle class="arc" cx="18" cy="18" r="15" fill="none" stroke="#e8c27a" stroke-width="3" stroke-dasharray="94.2" stroke-dashoffset="94.2" transform="rotate(-90 18 18)"/><path d="M18 9c3 3 4 5 0 9c-4-4-3-6 0-9z M18 18c5-2 8 1 7 4c-4 1-6-1-7-4z M18 18c-5-2-8 1-7 4c4 1 6-1 7-4z" fill="#e8c27a"/></svg><span>VENDETTA <span class="key">X</span></span></div>
+      <div id="health" class="sh"><div class="segs"></div><div class="meds"><span class="key">H</span><span class="mc">x3</span><span style="opacity:.6;font-weight:500">MED KITS</span></div></div>
+      <div id="weapon" class="sh"><div class="slots"></div><div class="wname"></div><div class="ammo"><span class="m">0</span><span class="res">/ 0</span></div><div class="gear"><span class="pet"></span></div></div>
+      <div id="prompt"><span class="key">E</span><span class="t"></span></div>
+      <div id="subs" class="sh"><span class="who"></span><span class="txt"></span></div>
+      <div id="controls" class="sh"><b>WASD</b>Move &nbsp; <b>SHIFT</b>Sprint<br><b>MOUSE</b>Aim / Shoot &nbsp; <b>R</b>Reload<br><b>C</b>Crouch / Slide &nbsp; <b>SPACE</b>Jump / Vault<br><b>F</b>Takedown &nbsp; <b>Q</b>Tag &nbsp; <b>G</b>Petardo<br><b>H</b>Heal &nbsp; <b>E</b>Interact / Drive<br><b>1-4</b>Weapons &nbsp; <b>M</b>Map &nbsp; <b>TAB</b>Jobs</div>
+      <div id="hint">Click to take control</div>
+      <div id="ko"><h1>KNOCKED OUT</h1><p>The Serpent's men got the better of you this time.</p><button class="btn gold" id="ko-ad">▶ Second chance (watch ad)</button><button class="btn" id="ko-wake">Wake up at the safehouse</button></div>
+      <div id="fade"></div>
+    `);
+    const q = (s) => root.querySelector(s);
+    this.$ = { compass: q('#compass .strip'), heat: q('#heat'), heatH: [...root.querySelectorAll('#heat .h')], money: q('#money .v'), moneyD: q('#money .delta'), rank: q('#rank .r'), rankFill: q('#rank .fill'), clock: q('#clock'),
+      oName: q('#objective .mname'), oText: q('#objective .otext'), oDist: q('#objective .odist'), toasts: q('#toasts'), banner: q('#banner'), xp: q('#xpfloat'),
+      vend: q('#vendetta'), vendArc: q('#vendetta .arc'), health: q('#health'), segs: q('#health .segs'), meds: q('#health .mc'),
+      wname: q('#weapon .wname'), mag: q('#weapon .m'), res: q('#weapon .res'), ammo: q('#weapon .ammo'), pet: q('#weapon .pet'), slots: q('#weapon .slots'),
+      prompt: q('#prompt'), promptT: q('#prompt .t'), subs: q('#subs'), subsWho: q('#subs .who'), subsTxt: q('#subs .txt'), hint: q('#hint'), controls: q('#controls'),
+      scope: q('#scope'), ko: q('#ko'), bars: q('#bars'), fade: q('#fade') };
+    for (let i = 0; i < 5; i++) el('div', 'seg', this.$.segs, '<div class="f"></div>');
+    this.segF = [...this.$.segs.querySelectorAll('.f')];
+    for (let i = 0; i < 4; i++) el('div', 'slot', this.$.slots);
+    this.slotEls = [...this.$.slots.children];
+    this.buildCompass();
+    this.hitT = 0; this.hitKO = false; this.hitHead = false;
+    this.dmgDirs = [];
+    this.markers = new Set();
+    this.subQueue = []; this.subT = 0;
+    this.objective = null;
+    this.tagPulseT = 0;
+    this.lastMoney = -1;
+    q('#ko-ad').onclick = () => G.events.emit('ko:ad');
+    q('#ko-wake').onclick = () => G.events.emit('ko:wake');
+    G.events.on('input:lock', () => this.$.hint.classList.add('off'));
+    G.events.on('input:unlock', () => { if (!G.inMenu) this.$.hint.classList.remove('off'); });
+    G.events.on('player:ko', () => { this.$.ko.classList.add('on'); G.input.exitLock(); q('#ko-ad').disabled = false; });
+    G.events.on('player:revive', () => this.$.ko.classList.remove('on'));
+    this.resize(); addEventListener('resize', () => this.resize());
+    setTimeout(() => this.$.controls.classList.add('off'), 26000);
+  }
+  resize() { const d = Math.min(2, devicePixelRatio || 1); this.dpr = d; this.cv.width = innerWidth * d; this.cv.height = innerHeight * d; }
+
+  buildCompass() {
+    const s = this.$.compass;
+    this.pxPerDeg = 4.2;
+    const labels = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+    let html = '';
+    for (let rep = -1; rep <= 1; rep++) for (let d = 0; d < 360; d += 15) {
+      const x = (d + rep * 360) * this.pxPerDeg;
+      html += `<div class="tick ${d % 45 === 0 ? 'big' : ''}" style="left:${x}px"></div>`;
+      if (labels[d] !== undefined) html += `<div class="lbl ${d % 90 === 0 ? 'card' : ''}" style="left:${x}px">${labels[d]}</div>`;
+    }
+    s.innerHTML = html;
+    this.compassMarkers = el('div', null, s);
+  }
+
+  // ---------------------------------------------------------------- api
+  toast(text, kind = '') {
+    const t = el('div', 'toast ' + kind, this.$.toasts, text);
+    while (this.$.toasts.children.length > 5) this.$.toasts.firstChild.remove();
+    setTimeout(() => t.classList.add('out'), 3200); setTimeout(() => t.remove(), 3800);
+  }
+  banner(top, big, sub = '', dur = 4) {
+    const b = this.$.banner;
+    b.querySelector('.b1').textContent = top; b.querySelector('.b2').textContent = big; b.querySelector('.b3').textContent = sub;
+    b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
+    clearTimeout(this._bt); this._bt = setTimeout(() => b.classList.remove('on'), dur * 1000);
+  }
+  xp(text) { const f = el('div', 'xpf', this.$.xp, text); setTimeout(() => f.remove(), 1500); }
+  hitmarker(head, ko) { this.hitT = 0.22; this.hitKO = !!ko; this.hitHead = !!head; G.audio?.play(ko ? 'hitKO' : 'hit', { vol: ko ? 0.7 : 0.45 }); }
+  damageDir(a) { this.dmgDirs.push({ a, t: 1.2 }); if (this.dmgDirs.length > 6) this.dmgDirs.shift(); }
+  addMarker(n) { this.markers.add(n); }
+  removeMarker(n) { this.markers.delete(n); }
+  tagPulse(n) { this.tagPulseT = 0.5; if (n) this.toast(`${n} enem${n > 1 ? 'ies' : 'y'} tagged`, 'xp'); }
+  scope(k) { this.$.scope.style.opacity = k; }
+  cinematic(on) { this.$.bars.classList.toggle('on', !!on); this.root.classList.toggle('cine', !!on); }
+  fade(on) { this.$.fade.classList.toggle('on', !!on); }
+  setObjective(o) { this.objective = o; }
+  say(who, text, dur) {
+    this.subQueue.push({ who, text, dur: dur ?? Math.max(2.4, text.length * 0.06) });
+  }
+  clearSubs() { this.subQueue.length = 0; this.subT = 0; this.$.subs.classList.remove('on'); }
+  hide(h) { this.root.classList.toggle('hidden', !!h); }
+
+  // ---------------------------------------------------------------- per frame
+  update(dt) {
+    const P = G.player, W = G.weapons, $ = this.$;
+    if (!P) return;
+    // money / rank
+    const eco = G.economy;
+    if (eco) {
+      if (eco.cash !== this.lastMoney) {
+        if (this.lastMoney >= 0 && eco.cash > this.lastMoney) { $.moneyD.textContent = '+' + fmtMoney(eco.cash - this.lastMoney); $.moneyD.style.opacity = 1; clearTimeout(this._md); this._md = setTimeout(() => $.moneyD.style.opacity = 0, 1600); }
+        this.lastMoney = eco.cash; $.money.textContent = fmtMoney(eco.cash);
+      }
+      $.rank.textContent = eco.rankName + ' · ' + eco.level;
+      $.rankFill.style.width = (eco.levelProgress * 100).toFixed(1) + '%';
+    }
+    if (G.sky) $.clock.textContent = G.sky.timeString() + (G.sky.rain > 0.3 ? '  ·  RAIN' : '');
+    // health
+    const seg = P.maxHealth / 5;
+    for (let i = 0; i < 5; i++) this.segF[i].style.transform = `scaleX(${clamp((P.health - i * seg) / seg, 0, 1)})`;
+    $.health.classList.toggle('low', P.health < 35);
+    $.meds.textContent = 'x' + P.medkits;
+    // vendetta
+    $.vendArc.setAttribute('stroke-dashoffset', (94.2 * (1 - P.vendetta)).toFixed(1));
+    $.vend.classList.toggle('ready', P.vendetta >= 1);
+    // weapon
+    if (W && W.cur && !W.holstered) {
+      const d = WEAPONS[W.cur], a = W.ammo[W.cur];
+      $.wname.textContent = d.name;
+      $.mag.textContent = P.vendettaActive > 0 ? '∞' : a.mag;
+      $.res.textContent = '/ ' + a.reserve;
+      $.ammo.classList.toggle('empty', a.mag === 0);
+      this.slotEls.forEach((s, i) => s.classList.toggle('on', d.slot === i));
+      $.ammo.style.opacity = 1;
+    } else { $.wname.textContent = W?.holstered ? 'Holstered  [T]' : ''; $.mag.textContent = ''; $.res.textContent = ''; this.slotEls.forEach(s => s.classList.remove('on')); }
+    $.pet.innerHTML = `<span class="key" style="border:1.5px solid rgba(255,255,255,.7);border-radius:4px;padding:0 6px;font-size:12px">G</span> Petardo x${W?.petardos ?? 0}`;
+    // heat
+    const heat = G.npcs?.heat || 0;
+    $.heat.classList.toggle('on', heat > 0);
+    $.heat.classList.toggle('flash', (G.npcs?.combatCount || 0) > 0);
+    $.heatH.forEach((h, i) => h.classList.toggle('on', i < heat));
+    // prompt
+    const it = P.interact;
+    const vehPrompt = !P.inVehicle && G.vehicles?.nearest;
+    if (it && !P.dead) { $.prompt.classList.add('on'); $.promptT.textContent = it.text || 'Interact'; }
+    else if (vehPrompt && !P.dead) { $.prompt.classList.add('on'); $.promptT.textContent = 'Drive ' + (vehPrompt.name || 'vehicle'); }
+    else if (P.inVehicle) { $.prompt.classList.add('on'); $.promptT.textContent = 'Exit vehicle'; }
+    else $.prompt.classList.remove('on');
+    // subtitles
+    if (this.subT > 0) { this.subT -= G.rawDt; if (this.subT <= 0) $.subs.classList.remove('on'); }
+    if (this.subT <= 0.0 && this.subQueue.length) {
+      const s = this.subQueue.shift();
+      $.subsWho.textContent = s.who ? s.who + ':' : ''; $.subsTxt.textContent = s.text;
+      $.subs.classList.add('on'); this.subT = s.dur;
+      G.audio?.voice(s.who, s.text);
+    }
+    this.compass();
+    this.objectiveText();
+    this.draw(dt);
+  }
+
+  compass() {
+    const P = G.player;
+    const heading = ((-P.yaw * 180 / Math.PI) % 360 + 360) % 360; // 0 = north (-z)
+    const w = this.$.compass.parentElement.clientWidth;
+    this.$.compass.style.transform = `translateX(${(w / 2 - heading * this.pxPerDeg).toFixed(1)}px)`;
+    // markers
+    const mk = [];
+    const add = (x, z, color, shape) => {
+      const ang = Math.atan2(x - P.pos.x, -(z - P.pos.z)) * 180 / Math.PI; // 0 = north
+      let a = ((ang % 360) + 360) % 360;
+      let rel = a - heading; while (rel > 180) rel -= 360; while (rel < -180) rel += 360;
+      if (Math.abs(rel) > 75) return;
+      mk.push(`<svg class="mk" style="left:${((heading + rel) * this.pxPerDeg).toFixed(1)}px" viewBox="0 0 14 14">${shape === 'd' ? `<path d="M7 1L13 7L7 13L1 7Z" fill="${color}" stroke="#000" stroke-opacity=".4"/>` : shape === 'r' ? `<circle cx="7" cy="7" r="5" fill="none" stroke="${color}" stroke-width="2.2"/>` : `<path d="M7 13L1 3H13Z" fill="${color}" stroke="#000" stroke-opacity=".4"/>`}</svg>`);
+    };
+    const obj = this.objective;
+    if (obj?.pos) add(obj.pos.x, obj.pos.z, '#f5d79b', 'v');
+    if (G.waypoint) add(G.waypoint.x, G.waypoint.z, '#7bd0ff', 'v');
+    for (const n of this.markers) if (!n.ko) add(n.pos.x, n.pos.z, '#ff5a4a', 'd');
+    if (G.world) for (const id in G.world.outposts) {
+      const o = G.world.outposts[id]; if (o.checkpoint) continue;
+      const d = Math.hypot(o.x - P.pos.x, o.z - P.pos.z); if (d > 600) continue;
+      add(o.x, o.z, G.outposts?.isLiberated(id) ? '#e8c27a' : '#d6374e', 'r');
+    }
+    this.compassMarkers.innerHTML = mk.join('');
+  }
+
+  objectiveText() {
+    const o = this.objective, $ = this.$;
+    if (!o) { $.oName.textContent = ''; $.oText.textContent = ''; $.oDist.textContent = ''; return; }
+    $.oName.textContent = o.mission || '';
+    $.oText.textContent = o.text || '';
+    if (o.pos) { const d = Math.hypot(o.pos.x - G.player.pos.x, o.pos.z - G.player.pos.z); $.oDist.textContent = d > 15 ? Math.round(d) + ' m' : ''; } else $.oDist.textContent = o.sub || '';
+  }
+
+  worldToScreen(p, out) {
+    _v.copy(p).project(G.camera);
+    if (_v.z > 1) return null;
+    out.x = (_v.x * 0.5 + 0.5) * this.cv.width; out.y = (-_v.y * 0.5 + 0.5) * this.cv.height;
+    return out;
+  }
+
+  draw(dt) {
+    const g = this.g, W = this.cv.width, H = this.cv.height, d = this.dpr, P = G.player;
+    g.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2;
+    const hide = P.dead || G.inMenu || this.root.classList.contains('cine');
+    if (hide) return;
+    const S = { x: 0, y: 0 };
+    // world markers: tagged enemies (detection-coloured)
+    for (const n of this.markers) {
+      if (n.ko || !n.char) continue;
+      const hp = n.char.headPos(_v).add(new THREE.Vector3(0, 0.45, 0));
+      if (!this.worldToScreen(hp, S)) continue;
+      const dist = n.pos.distanceTo(P.pos);
+      const s = clamp(14 - dist * 0.05, 7, 14) * d;
+      const col = n.alert === 'combat' ? '#ff4b3e' : n.alert === 'calm' ? '#ffffff' : '#ffc040';
+      g.fillStyle = col; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1.5 * d;
+      g.beginPath(); g.moveTo(S.x, S.y + s); g.lineTo(S.x - s * 0.7, S.y); g.lineTo(S.x, S.y - s * 0.4); g.lineTo(S.x + s * 0.7, S.y); g.closePath(); g.fill(); g.stroke();
+      if (n.aware > 0 && n.alert !== 'combat') { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(S.x - 12 * d, S.y - 10 * d, 24 * d, 3 * d); g.fillStyle = '#ffc040'; g.fillRect(S.x - 12 * d, S.y - 10 * d, 24 * d * n.aware, 3 * d); }
+    }
+    // objective marker
+    const o = this.objective;
+    if (o?.pos) {
+      const p = _v.set(o.pos.x, (o.pos.y ?? G.hm.heightAt(o.pos.x, o.pos.z)) + 2.2, o.pos.z);
+      const dist = Math.hypot(o.pos.x - P.pos.x, o.pos.z - P.pos.z);
+      let on = this.worldToScreen(p, S);
+      if (!on) { // clamp to screen edge
+        const v = p.clone().project(G.camera); S.x = (-v.x * 0.5 + 0.5) * W; S.y = H * 0.85;
+      }
+      S.x = clamp(S.x, 40 * d, W - 40 * d); S.y = clamp(S.y, 60 * d, H - 60 * d);
+      const pulse = 1 + Math.sin(G.realTime * 4) * 0.08;
+      g.save(); g.translate(S.x, S.y); g.scale(pulse * d, pulse * d);
+      g.fillStyle = '#f5d79b'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(0, 10); g.lineTo(-9, -4); g.lineTo(-4, -10); g.lineTo(4, -10); g.lineTo(9, -4); g.closePath(); g.fill(); g.stroke();
+      g.restore();
+      g.font = `600 ${13 * d}px Barlow, sans-serif`; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4 * d;
+      if (dist > 8) g.fillText(Math.round(dist) + ' m', S.x, S.y + 26 * d);
+      if (o.label) g.fillText(o.label, S.x, S.y - 18 * d);
+      g.shadowBlur = 0;
+    }
+    // extra markers (mission targets, loot)
+    for (const m of G.worldMarkers || []) {
+      if (m.hidden) continue;
+      if (!this.worldToScreen(_v.set(m.x, m.y, m.z), S)) continue;
+      const dist = Math.hypot(m.x - P.pos.x, m.z - P.pos.z); if (dist > (m.range || 80)) continue;
+      g.fillStyle = m.color || '#e8c27a'; g.beginPath(); g.arc(S.x, S.y, 5 * d, 0, 6.28); g.fill();
+      if (m.label && dist < 30) { g.font = `600 ${12 * d}px Barlow`; g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText(m.label, S.x, S.y - 10 * d); }
+    }
+    // detection arcs around the crosshair (enemies becoming aware)
+    if (G.npcs) for (const n of G.npcs.list) {
+      if (n.ko || !n.hostileToPlayer) continue;
+      if (n.aware < 0.03 && n.alert !== 'combat') continue;
+      const a = Math.atan2(n.pos.x - P.pos.x, n.pos.z - P.pos.z);
+      const rel = -(a - Math.atan2(-Math.sin(P.yaw), -Math.cos(P.yaw)));
+      const r = 70 * d;
+      const k = n.alert === 'combat' ? 1 : n.aware;
+      g.strokeStyle = n.alert === 'combat' ? 'rgba(255,75,62,.9)' : `rgba(255,${Math.floor(255 - k * 120)},${Math.floor(200 - k * 200)},${0.4 + k * 0.5})`;
+      g.lineWidth = (3 + k * 3) * d;
+      g.beginPath(); g.arc(cx, cy, r, rel - Math.PI / 2 - 0.22 * k - 0.05, rel - Math.PI / 2 + 0.22 * k + 0.05); g.stroke();
+    }
+    // damage direction
+    for (let i = this.dmgDirs.length - 1; i >= 0; i--) {
+      const q = this.dmgDirs[i]; q.t -= G.rawDt; if (q.t <= 0) { this.dmgDirs.splice(i, 1); continue; }
+      g.strokeStyle = `rgba(255,40,30,${Math.min(1, q.t) * 0.8})`; g.lineWidth = 8 * d;
+      g.beginPath(); g.arc(cx, cy, 110 * d, -q.a - Math.PI / 2 - 0.25, -q.a - Math.PI / 2 + 0.25); g.stroke();
+    }
+    // crosshair
+    const Wp = G.weapons;
+    if (Wp && !Wp.holstered && Wp.def && !(Wp.def.scope && Wp.aimK > 0.9) && !P.inVehicle && !G.vm.busy) {
+      const sp = (Wp.def.spread * (1 - Wp.aimK) + Wp.spreadBloom * 0.02 + Math.hypot(P.vel.x, P.vel.z) * 0.002) * 900 * d + 4 * d;
+      const a = 1 - Wp.aimK * 0.85;
+      g.strokeStyle = `rgba(255,255,255,${0.85 * a})`; g.lineWidth = 2 * d; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 2 * d;
+      const L = 7 * d;
+      g.beginPath();
+      g.moveTo(cx - sp - L, cy); g.lineTo(cx - sp, cy); g.moveTo(cx + sp, cy); g.lineTo(cx + sp + L, cy);
+      g.moveTo(cx, cy + sp); g.lineTo(cx, cy + sp + L);
+      if (Wp.def.pellets === 1) { g.moveTo(cx, cy - sp - L); g.lineTo(cx, cy - sp); }
+      g.stroke();
+      g.fillStyle = `rgba(255,255,255,${0.9 * a})`; g.fillRect(cx - d, cy - d, 2 * d, 2 * d);
+      g.shadowBlur = 0;
+    } else if (!P.inVehicle) { g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(cx, cy, 2 * d, 0, 6.28); g.fill(); }
+    // hit marker
+    if (this.hitT > 0) {
+      this.hitT -= G.rawDt;
+      const k = this.hitT / 0.22, s = (8 + (1 - k) * 4) * d, i0 = 4 * d;
+      g.strokeStyle = this.hitKO ? `rgba(255,70,50,${k})` : this.hitHead ? `rgba(255,220,120,${k})` : `rgba(255,255,255,${k})`;
+      g.lineWidth = (this.hitKO ? 3 : 2) * d;
+      g.beginPath();
+      for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { g.moveTo(cx + sx * i0, cy + sy * i0); g.lineTo(cx + sx * s, cy + sy * s); }
+      g.stroke();
+    }
+    // tag pulse ring
+    if (this.tagPulseT > 0) { this.tagPulseT -= G.rawDt; const k = 1 - this.tagPulseT / 0.5; g.strokeStyle = `rgba(255,255,255,${1 - k})`; g.lineWidth = 2 * d; g.beginPath(); g.arc(cx, cy, (20 + k * 160) * d, 0, 6.28); g.stroke(); }
+    // breath meter underwater
+    if (P.underwater || P.breath < 1) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(cx - 80 * d, H - 150 * d, 160 * d, 6 * d); g.fillStyle = P.breath < 0.25 ? '#ff4b3e' : '#7bd0ff'; g.fillRect(cx - 80 * d, H - 150 * d, 160 * d * P.breath, 6 * d); }
+    // vehicle HUD
+    if (P.inVehicle) {
+      const v = P.inVehicle;
+      g.font = `700 ${40 * d}px Oswald`; g.textAlign = 'right'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 6 * d;
+      g.fillText(Math.round(Math.abs(v.speedKmh || 0)), W - 40 * d, H - 70 * d);
+      g.font = `600 ${13 * d}px Oswald`; g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText('KM/H', W - 40 * d, H - 52 * d);
+      if (v.health !== undefined) { g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(W - 200 * d, H - 40 * d, 160 * d, 5 * d); g.fillStyle = v.health < 0.3 ? '#ff4b3e' : '#e8c27a'; g.fillRect(W - 200 * d, H - 40 * d, 160 * d * Math.max(0, v.health), 5 * d); }
+      if (v.radioName) { g.textAlign = 'center'; g.font = `600 ${14 * d}px Oswald`; g.fillStyle = 'rgba(245,215,155,.9)'; g.fillText('♪ ' + v.radioName, cx, H - 40 * d); }
+      g.shadowBlur = 0;
+    }
+  }
+}

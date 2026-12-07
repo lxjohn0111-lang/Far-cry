@@ -11,6 +11,8 @@ import { Sky } from './world/sky.js';
 import { Terrain } from './world/terrain.js';
 import { Water } from './world/water.js';
 import { World } from './world/world.js';
+import { FX } from './game/fx.js';
+import { ViewModel } from './game/viewmodel.js';
 
 const params = new URLSearchParams(location.search);
 G.params = params;
@@ -93,6 +95,14 @@ async function boot() {
   camera.rotation.set(c[4] || 0, c[3] || 0, 0);
   if (params.get('ground')) camera.position.y = hm.heightAt(c[0], c[2]) + c[1];
 
+  G.fx = new FX(scene);
+  G.vm = new ViewModel(vmScene, vmCamera);
+  if (params.get('vm')) {
+    G.vm.setWeapon(params.get('vm'), true);
+    G.vm.aim = params.get('ads') ? 1 : 0;
+    G.vm.hidden = 0;
+    if (params.get('vmcam')) { const v = params.get('vmcam').split(',').map(Number); vmCamera.position.set(v[0], v[1], v[2]); vmCamera.rotation.set(v[4] || 0, v[3] || 0, 0, 'YXZ'); }
+  }
   setLoading(1, 'Ready');
   await sdkReady;
   sdk.loadingStop();
@@ -106,6 +116,13 @@ async function boot() {
     terrain.update(camera.position, G.dt);
     water.update(camera.position);
     world.update(G.dt, camera.position);
+    G.fx.update(G.dt);
+    if (G.vm) {
+      const va = params.get('va');
+      if (va && !G.vm.action) G.vm.play(va, { empty: params.get('empty') === '1' });
+      if (va && params.get('vt')) { G.vm.action.t = parseFloat(params.get('vt')) - G.dt; G.vm.X.t = G.vm.action.t; }
+      G.vm.update(G.dt, { aim: !!params.get('ads'), sprint: !!params.get('sprint'), crouch: false, speed: 0, grounded: true, look: { dx: 0, dy: 0 } });
+    }
     R.render(rawDt);
     G.input.endFrame();
   };
@@ -113,4 +130,4 @@ async function boot() {
   window.__ready = true;
 }
 
-boot().catch(e => { console.error(e); setLoading(1, 'Error: ' + e.message); });
+boot().catch(e => { console.error(e); window.__failed = true; setLoading(1, 'Error: ' + e.message); });
