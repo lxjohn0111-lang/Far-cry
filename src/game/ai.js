@@ -31,7 +31,7 @@ export class NPC {
     this.mgr = mgr; this.type = type; this.T = TYPES[type];
     this.faction = opts.faction || this.T.faction;
     const kind = opts.char || this.T.char;
-    this.char = G.chars.create(kind, opts.seed ?? Math.floor(Math.random() * 1e6));
+    this.char = G.chars.create(kind, opts.seed ?? Math.floor(Math.random() * 1e6), opts.look);
     if (this.T.weapon && !opts.unarmed) this.char.giveWeapon(this.T.weapon);
     G.scene.add(this.char.group);
     this.pos = new THREE.Vector3(x, G.world.col.groundAt(x, z, 1e9, 0.3), z);
@@ -211,7 +211,14 @@ export class NPCManager {
   brain(n, dt) {
     const T = n.T, P = G.player;
     if (n.faction === 'civil') return this.civBrain(n, dt);
-    if (n.type === 'don') { n.char.headLook.copy(P.camPos); n.char.headLookW = n.dist2(P.pos) < 100 ? 1 : 0; return; }
+    if (n.type === 'don') {
+      n.char.headLook.copy(P.camPos); n.char.headLookW = n.dist2(P.pos) < 100 ? 1 : 0;
+      // family & bosses turn to face Luca when he walks up or talks to them
+      const talking = G.cine?.look === n;
+      n.facePlayer = talking || (!n.scriptGoal && !n.goal && n.dist2(P.pos) < 30);
+      if (talking) { n.scriptGoal = null; n.goal = null; n.vel?.set(0, 0, 0); }
+      return;
+    }
     // targets
     let best = null, bestScore = 0;
     const range = (T.sniper ? 150 : 55) * (G.sky?.isNight ? 0.6 : 1);
@@ -427,6 +434,7 @@ export class NPCManager {
     } else {
       // return to post, look around
       if (n.dist2(_v.set(n.post.x, 0, n.post.z)) > 2) goal = _v.set(n.post.x, 0, n.post.z).clone();
+      else if (n.facePlayer && P) n.wantYaw = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z);
       else { n.wantYaw = n.post.yaw + Math.sin(G.time * 0.25 + n.id) * 0.8; }
       // idle chatter between nearby guards
       n.talkT -= dt;

@@ -11,6 +11,17 @@ import { LOC } from '../world/layout.js';
 const V = (x, z, y) => new THREE.Vector3(x, y ?? 0, z);
 
 // ------------------------------------------------------------------ step helpers
+// Story characters always look the same: a seed from their name + designed outfits.
+const LOOKS = {
+  'Zio Sal': { skin: 0xc69472, hair: 0x9a948c, jacket: 0x3a3028, shirt: 0xf2efe8, tie: 0x8a1424, stripe: true, moustache: true, hat: 'fedora', glasses: false, bald: false },
+  'Don Aurelio Marchetti': { skin: 0xe0b89a, hair: 0x141414, jacket: 0xf0ece2, shirt: 0x141414, pants: 0xf0ece2, shoes: 0xd8d0c0, tie: 0x2a6a3a, moustache: true, hat: 'panama', glasses: true },
+  'Capitán Vargas': { skin: 0xa87252, hair: 0x1a1410, moustache: true, glasses: true },
+  'Collector Brava': { skin: 0xc69472, hair: 0x2a1c12, moustache: false, hat: 'panama', glasses: true },
+  'Enzo "il Topo"': { skin: 0xd8a888, hair: 0x3a2a1a, jacket: 0x6a6a5a, shirt: 0xe8e0d0, tie: 0x5a4a38, moustache: false, hat: 'none', glasses: false },
+};
+function hashStr(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) % 1e6; }
+function namedLook(label) { return label ? { seed: hashStr(label), look: LOOKS[label] } : {}; }
+
 const S = {
   // reach a position (on foot or in a car)
   goto: (text, pos, r = 7, opts = {}) => ({ text, pos, label: opts.label, checkpoint: opts.checkpoint,
@@ -448,7 +459,7 @@ const CONTRACTS = {
 class Run {
   constructor(def) { this.def = def; this.i = -1; this.npcs = {}; this.veh = {}; this.targets = {}; this.items = []; this.temp = []; this.extraVeh = []; this.rings = []; this.marks = []; this.timeLeft = 0; }
   spawnNpc(key, type, x, z, opts = {}) {
-    const n = G.npcs.spawn(type, x, z, { mission: this.def.id, ...opts });
+    const n = G.npcs.spawn(type, x, z, { mission: this.def.id, ...namedLook(opts.label), ...opts });
     if (opts.state === 'cower') { n.state = 'cower'; n.cowerT = 1e9; }
     if (opts.label) n.label = opts.label;
     // street crews outside outposts don't scan the horizon: they notice you up close
@@ -591,7 +602,7 @@ export class Missions {
     const busy = this.run && !this.run.def.contract;
     const want = near && !busy && this.done.has('homecoming');
     if (want && !this.family.rosa) {
-      const mk = (k, type, char, dx, dz, label) => { const n = G.npcs.spawn(type, v.x + dx, v.z + dz, { char, label, yaw: Math.PI * 0.2 }); n.familyKey = k; this.family[k] = n; return n; };
+      const mk = (k, type, char, dx, dz, label) => { const n = G.npcs.spawn(type, v.x + dx, v.z + dz, { char, label, yaw: Math.PI * 0.2, ...namedLook(label) }); n.familyKey = k; this.family[k] = n; return n; };
       mk('rosa', 'don', 'woman', 1.5, -3, 'Donna Rosa');
       mk('sal', 'don', 'family', -2.5, -1.5, 'Zio Sal');
       const bench = G.world.safehouses[0].bench;

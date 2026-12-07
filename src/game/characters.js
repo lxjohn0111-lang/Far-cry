@@ -4,6 +4,7 @@
 // adds hats, sunglasses and NPC weapons, and provides per-instance two-bone IK,
 // procedural knock-out falls, surrender and cower poses.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { G } from '../core/ctx.js';
@@ -64,6 +65,47 @@ function retarget(clip, src, dst, opts = {}) {
   const tracks = [new THREE.VectorKeyframeTrack('mixamorigHips.position', times, pv)];
   for (const n of names) tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', times, qv[n]));
   return new THREE.AnimationClip(opts.name || clip.name, clip.duration, tracks);
+}
+
+// ---------------------------------------------------------------- sculpted face kit
+// The Xbot head is a smooth egg; a nose, ears, brows and lips in the NPC's own
+// skin/hair colours give it a readable face in dialogue close-ups. One merged,
+// vertex-coloured mesh per NPC, parented to the head bone (head-local metres).
+let _faceMat = null;
+const FACE_MAT = () => _faceMat || (_faceMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
+function faceGeo(o, R) {
+  const parts = [];
+  const skin = new THREE.Color(o.skin), hair = new THREE.Color(o.hair ?? 0x1a1410), lip = skin.clone().lerp(new THREE.Color(0x7a3e3a), 0.4).multiplyScalar(0.92);
+  const add = (geo, col, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    geo.rotateX(rx); geo.rotateY(ry); geo.rotateZ(rz); geo.translate(x, y, z);
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const c = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < c.length; i += 3) { c[i] = col.r; c[i + 1] = col.g; c[i + 2] = col.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); parts.push(g);
+  };
+  const sph = (sx, sy, sz, w = 10, h = 8) => new THREE.SphereGeometry(1, w, h).scale(sx, sy, sz);
+  const nl = 0.9 + R() * 0.25, nw = 0.9 + R() * 0.3;
+  // nose: bridge + tip + wings
+  add(sph(0.0085 * nw, 0.022 * nl, 0.012), skin, 0, 0.045, 0.137, -0.28);
+  add(sph(0.0105 * nw, 0.0095, 0.0105), skin, 0, 0.028, 0.146);
+  for (const s of [-1, 1]) add(sph(0.0055 * nw, 0.005, 0.0065, 8, 6), skin.clone().multiplyScalar(0.94), s * 0.0098 * nw, 0.026, 0.139);
+  // ears
+  for (const s of [-1, 1]) add(sph(0.0075, 0.026, 0.016), skin.clone().multiplyScalar(0.92), s * 0.085, 0.05, 0.0, 0, s * 0.35);
+  // eyebrows (slight random arch / angle for character)
+  const arch = (R() - 0.5) * 0.25;
+  for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.027, 0.0045 + R() * 0.002, 0.008), hair.clone().multiplyScalar(0.8), s * 0.031, 0.088, 0.137, 0, s * -0.18, s * (0.08 + arch));
+  // brow ridge + cheekbones for depth
+  add(sph(0.05, 0.009, 0.012, 12, 6), skin, 0, 0.08, 0.127);
+  for (const s of [-1, 1]) add(sph(0.02, 0.011, 0.008, 10, 6), skin, s * 0.043, 0.04, 0.108);
+  // lips
+  add(sph(0.018, 0.0042, 0.007, 10, 6), lip, 0, 0.0035, 0.131);
+  add(sph(0.016, 0.0048, 0.007, 10, 6), lip.clone().multiplyScalar(1.08), 0, -0.004, 0.13);
+  // chin
+  add(sph(0.026, 0.014, 0.01, 10, 6), skin, 0, -0.028, 0.114);
+  const g = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return g;
 }
 
 // ---------------------------------------------------------------- outfits (Xbot recolour)
@@ -275,14 +317,15 @@ export class CharacterFactory {
     progress?.(1);
   }
 
-  outfitMat(kind, seed) {
-    const key = kind + ':' + (seed % 10);
-    if (!this.outfitCache.has(key)) { const R = mulberry32(seed % 10 * 977 + kind.length * 31); const o = OUTFITS[kind](R); this.outfitCache.set(key, { mat: outfitMaterial(o), o }); }
+  outfitMat(kind, seed, look) {
+    const key = kind + ':' + (seed % 10) + (look ? ':' + JSON.stringify(look) : '');
+    if (!this.outfitCache.has(key)) { const R = mulberry32(seed % 10 * 977 + kind.length * 31); const o = Object.assign(OUTFITS[kind](R), look || {}); this.outfitCache.set(key, { mat: outfitMaterial(o), o }); }
     return this.outfitCache.get(key);
   }
 
   // kind: 'militia' | 'officer' | 'family' | 'civilian' | 'woman' | 'soldier'
-  create(kind, seed = Math.floor(Math.random() * 1e6)) {
+  // look: optional outfit overrides for story characters (fixed, designed appearance)
+  create(kind, seed = Math.floor(Math.random() * 1e6), look = null) {
     let rig = 'xbot', src = this.src.xbot;
     if (kind === 'woman') { rig = 'michelle'; src = this.src.michelle; }
     else if (kind === 'soldier') { rig = 'soldier'; src = this.src.soldier; }
@@ -290,7 +333,7 @@ export class CharacterFactory {
     let outfit = null;
     root.traverse(o => {
       if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; }
-      if (o.isSkinnedMesh && rig === 'xbot') { const of = this.outfitMat(kind === 'soldier' ? 'militia' : kind, seed); o.material = of.mat; outfit = of.o; }
+      if (o.isSkinnedMesh && rig === 'xbot') { const of = this.outfitMat(kind === 'soldier' ? 'militia' : kind, seed, look); o.material = of.mat; outfit = of.o; }
       if (o.isSkinnedMesh && rig === 'michelle') o.material = this.michelleMats[seed % this.michelleMats.length];
     });
     return new Character(this, root, rig, kind, outfit, seed);
@@ -348,6 +391,7 @@ export class Character {
     else if (o.hat === 'beret') { const m = attach(new THREE.Mesh(A.beret.geo, A.mats.beret), 0.16, -0.01); m.rotation.z = 0.15; }
     else if (o.hat === 'bandana') attach(new THREE.Mesh(A.bandana.geo, A.mats.bandana), 0.11, -0.005);
     if (o.glasses) attach(new THREE.Mesh(A.glasses.geo, A.mats.glasses), 0.066, 0.095);
+    if (o.skin !== undefined) { const f = attach(new THREE.Mesh(faceGeo(o, R), FACE_MAT()), 0, 0); f.castShadow = false; }
   }
   giveWeapon(kind) {
     if (this.weapon) this.weapon.parent.remove(this.weapon);

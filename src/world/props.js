@@ -257,17 +257,91 @@ export function streetSign(W, x, z, ry, color = 0x2a5aa0) {
   B.box(0.9, 0.5, 0.04, f.m(0, 2.4, 0), { layer: 'paint', color });
 }
 
+// Lofted clinker-style fishing boat hull: pointed stem, rising sheer, flat
+// transom. Stations run stern (s=0) -> bow (s=1); sections run keel -> gunwale.
+function hullDims(L, Wd, D) {
+  const beam = (s) => Wd / 2 * (s < 0.45 ? 0.8 + 0.2 * Math.sin(s / 0.45 * Math.PI / 2) : Math.max(0.015, Math.pow(Math.cos((s - 0.45) / 0.55 * Math.PI / 2), 0.75)));
+  const sheer = (s) => D * 0.5 + D * 0.42 * Math.pow(s, 2.4);
+  const keel = (s) => -D * 0.42 + D * 0.55 * Math.pow(Math.max(0, s - 0.6) / 0.4, 2);
+  const sec = (s, a, inset = 0) => { // a: 0 keel .. 1 gunwale
+    const b = Math.max(0, beam(s) - inset), k = keel(s) + inset, h = sheer(s);
+    const t = a * Math.PI / 2;
+    return [b * Math.pow(Math.sin(t), 0.8), k + (h - k) * (1 - Math.cos(t))];
+  };
+  return { beam, sheer, keel, sec };
+}
+function hullGeo(L, Wd, D, a0, a1, inset = 0, inner = false) {
+  const H = hullDims(L, Wd, D), NS = 16, NJ = 5, pos = [], uv = [], idx = [];
+  for (const side of [1, -1]) {
+    const base = pos.length / 3;
+    for (let i = 0; i <= NS; i++) {
+      const s = i / NS;
+      for (let j = 0; j <= NJ; j++) {
+        const a = a0 + (a1 - a0) * j / NJ;
+        const [zz, yy] = H.sec(s, a, inset);
+        pos.push(-L / 2 + s * L, yy, zz * side); uv.push(s * L * 0.5, a * 1.6);
+      }
+    }
+    for (let i = 0; i < NS; i++) for (let j = 0; j < NJ; j++) {
+      const A = base + i * (NJ + 1) + j, Bq = A + NJ + 1, C = Bq + 1, Dq = A + 1;
+      const out = (side > 0) !== inner;
+      if (out) idx.push(A, Bq, C, A, C, Dq); else idx.push(A, C, Bq, A, Dq, C);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
 export function boat(W, x, z, ry, color = 0x2f7fb5, size = 1) {
   const B = W.B(x, z); const f = frame(x, 0, z, ry);
-  const L = 6 * size, Wd = 2.0 * size;
-  const shape = new THREE.Shape();
-  shape.moveTo(-L / 2, 0); shape.lineTo(L / 2 - 1.2 * size, 0); shape.quadraticCurveTo(L / 2, 0.1, L / 2 + 0.3 * size, 0.9 * size); shape.lineTo(-L / 2, 0.9 * size); shape.lineTo(-L / 2, 0);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: Wd, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.2, bevelSegments: 2, steps: 1 });
-  g.translate(0, -0.3, -Wd / 2);
-  B.geometry(g, f.m(0, 0, 0), { layer: 'wood', color, uvRepeat: [0.4, 0.4] });
-  g.dispose();
-  B.box(L * 0.85, 0.06, Wd * 0.9, f.m(-0.2, 0.62 * size, 0), { layer: 'wood', color: 0xb89a70 });
-  B.box(0.6, 0.06, Wd * 0.9, f.m(0.8, 0.9, 0), { layer: 'wood', color: 0xb89a70 });
+  const L = 6 * size, Wd = 2.0 * size, D = 1.05 * size, H = hullDims(L, Wd, D);
+  const r = (Math.abs(Math.sin(x * 12.9898 + z * 78.233)) * 43758.5) % 1;
+  const trim = [0xf2ece0, 0xd8343c, 0x1f3a5a, 0xe8c040][Math.floor(r * 4)];
+  const put = (g, o) => { B.geometry(g, f.m(0, 0, 0), o); g.dispose(); };
+  // outside: antifouling bottom, painted topsides, contrasting sheer strake
+  put(hullGeo(L, Wd, D, 0, 0.34), { layer: 'paint', color: 0x6a1f1a });
+  put(hullGeo(L, Wd, D, 0.34, 0.84), { layer: 'wood', color, uvRepeat: [1, 1] });
+  put(hullGeo(L, Wd, D, 0.84, 1), { layer: 'paint', color: trim === color ? 0xf2ece0 : trim });
+  // inside planking (weathered wood) + floorboards
+  put(hullGeo(L, Wd, D, 0.3, 1, 0.06 * size, true), { layer: 'wood', color: 0xa8865c, uvRepeat: [1, 1] });
+  const floorY = H.keel(0.4) + D * 0.32;
+  B.box(L * 0.7, 0.05, H.beam(0.4) * 1.3, f.m(-L * 0.06, floorY, 0), { layer: 'wood', color: 0x8a6a48 });
+  // transom
+  const tp = [], ti = [], NJ = 8;
+  tp.push(-L / 2, (H.keel(0) + H.sheer(0)) / 2, 0);
+  for (let j = 0; j <= NJ * 2; j++) { const a = j <= NJ ? 1 - j / NJ : (j - NJ) / NJ, side = j <= NJ ? 1 : -1; const [zz, yy] = H.sec(0, a); tp.push(-L / 2, yy, zz * side); }
+  for (let j = 1; j <= NJ * 2; j++) ti.push(0, j + 1, j);
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tg.setIndex(ti); tg.computeVertexNormals();
+  put(tg, { layer: 'wood', color });
+  // gunwale rails along the sheer
+  const NS = 12;
+  for (let i = 0; i < NS; i++) {
+    const s0 = i / NS, s1 = (i + 1) / NS;
+    for (const side of [1, -1]) {
+      const p0 = new THREE.Vector3(-L / 2 + s0 * L, H.sheer(s0) + 0.03, H.beam(s0) * side), p1 = new THREE.Vector3(-L / 2 + s1 * L, H.sheer(s1) + 0.03, H.beam(s1) * side);
+      const len = p0.distanceTo(p1), mid = p0.clone().add(p1).multiplyScalar(0.5);
+      const m = f.m(mid.x, mid.y, mid.z).multiply(new THREE.Matrix4().makeRotationY(-Math.atan2(p1.z - p0.z, p1.x - p0.x))).multiply(new THREE.Matrix4().makeRotationZ(Math.atan2(p1.y - p0.y, Math.hypot(p1.x - p0.x, p1.z - p0.z))));
+      B.box(len + 0.02, 0.07 * size, 0.09 * size, m, { layer: 'wood', color: 0x6a4a2e });
+    }
+  }
+  // thwarts (seats)
+  for (const s of [0.22, 0.5, 0.72]) B.box(0.28 * size, 0.05, H.beam(s) * 1.9, f.m(-L / 2 + s * L, H.sheer(s) - 0.22 * size, 0), { layer: 'wood', color: 0xb89a70 });
+  // stem post
+  B.box(0.1 * size, D * 0.9, 0.08 * size, f.m(L / 2 - 0.02, H.sheer(1) - D * 0.4, 0), { layer: 'wood', color: 0x6a4a2e });
+  if (r < 0.55) { // outboard motor on the transom
+    const ty = H.sheer(0);
+    B.box(0.42 * size, 0.5 * size, 0.36 * size, f.m(-L / 2 - 0.22 * size, ty + 0.1 * size, 0), { layer: 'paint', color: r < 0.3 ? 0x1a1a1a : 0xe8e4da });
+    B.box(0.12 * size, 0.85 * size, 0.1 * size, f.m(-L / 2 - 0.26 * size, ty - 0.5 * size, 0), { layer: 'metal', color: 0x2a2a2a, metal: 0.6 });
+    B.box(0.5 * size, 0.04, 0.05, f.m(-L / 2 + 0.05, ty + 0.2 * size, 0), { layer: 'metal', color: 0x222222, metal: 0.4 });
+  } else { // oars resting across the thwarts
+    for (const side of [1, -1]) B.box(L * 0.62, 0.05, 0.05, f.m(-L * 0.03, H.sheer(0.5) - 0.12, side * H.beam(0.5) * 0.55), { layer: 'wood', color: 0xc8a878 });
+  }
+  if (r > 0.75) { // nets / buoys heap
+    B.box(0.9 * size, 0.25, 0.8 * size, f.m(-L * 0.28, floorY + 0.15, 0), { layer: 'canvas', color: 0x3a6a5a });
+    B.cylAt(0.12, 0.12, 0.25, 8, ...f.p(-L * 0.18, floorY + 0.2, 0.35 * size), { layer: 'paint', color: 0xff7a1a });
+  }
   W.boats.push({ x, z, ry, size });
   W.col.box(x, 0.4, z, L, 1.0, Wd + 0.3, ry + Math.PI / 2, 'wood', { noNav: true });
 }
