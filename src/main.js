@@ -13,6 +13,8 @@ import { Water } from './world/water.js';
 import { World } from './world/world.js';
 import { FX } from './game/fx.js';
 import { ViewModel } from './game/viewmodel.js';
+import { CharacterFactory } from './game/characters.js';
+import { Game } from './game/game.js';
 
 const params = new URLSearchParams(location.search);
 G.params = params;
@@ -88,44 +90,34 @@ async function boot() {
   for (const id in world.outposts) { const o = world.outposts[id]; if (o.flag) o.flagObj = world.makeFlag(o.flag, 'serpent'); }
   if (world.villaFlag) world.makeFlag(world.villaFlag, 'valenti');
 
-  // debug camera
-  const c = (params.get('cam') || '-440,12,420,0,-0.05').split(',').map(Number);
-  camera.position.set(c[0], c[1], c[2]);
-  camera.rotation.order = 'YXZ';
-  camera.rotation.set(c[4] || 0, c[3] || 0, 0);
-  if (params.get('ground')) camera.position.y = hm.heightAt(c[0], c[2]) + c[1];
-
   G.fx = new FX(scene);
   G.vm = new ViewModel(vmScene, vmCamera);
-  if (params.get('vm')) {
-    G.vm.setWeapon(params.get('vm'), true);
-    G.vm.aim = params.get('ads') ? 1 : 0;
-    G.vm.hidden = 0;
-    if (params.get('vmcam')) { const v = params.get('vmcam').split(',').map(Number); vmCamera.position.set(v[0], v[1], v[2]); vmCamera.rotation.set(v[4] || 0, v[3] || 0, 0, 'YXZ'); }
-  }
+  camera.rotation.order = 'YXZ';
+  setLoading(0.78, 'Tailoring the suits');
+  await frame();
+  G.chars = new CharacterFactory();
+  await G.chars.load();
+  setLoading(0.88, 'Calling the family');
+  const game = new Game();
+  await game.init((p, st) => setLoading(0.88 + p * 0.1, st));
+  // debug: teleport / time of day / camera
+  if (params.get('at')) { const a = params.get('at').split(',').map(Number); G.player.spawn(a[0], a[1], a[2] || 0); }
   setLoading(1, 'Ready');
   await sdkReady;
   sdk.loadingStop();
   document.getElementById('loading').classList.add('hide');
+  G.started = true;
+  sdk.gameplayStart();
   let last = performance.now();
   const loop = (now) => {
     requestAnimationFrame(loop);
     const rawDt = Math.min(0.1, (now - last) / 1000); last = now;
     G.rawDt = rawDt; G.dt = rawDt * G.timeScale; G.time += G.dt; G.realTime += rawDt; G.frame++;
-    sky.update(G.dt, camera, camera.position);
-    terrain.update(camera.position, G.dt);
-    water.update(camera.position);
-    world.update(G.dt, camera.position);
-    G.fx.update(G.dt);
-    if (G.vm) {
-      const va = params.get('va');
-      if (va && !G.vm.action) G.vm.play(va, { empty: params.get('empty') === '1' });
-      if (va && params.get('vt')) { G.vm.action.t = parseFloat(params.get('vt')) - G.dt; G.vm.X.t = G.vm.action.t; }
-      G.vm.update(G.dt, { aim: !!params.get('ads'), sprint: !!params.get('sprint'), crouch: false, speed: 0, grounded: true, look: { dx: 0, dy: 0 } });
-    }
-    R.render(rawDt);
+    try { game.update(rawDt); } catch (e) { console.error(e); if (!window.__errLogged) { window.__errLogged = true; window.__err = String(e.stack || e); } }
+    if (!G.noRender) R.render(rawDt);
     G.input.endFrame();
   };
+  G.noRender = !!params.get('norender');
   requestAnimationFrame(loop);
   window.__ready = true;
 }

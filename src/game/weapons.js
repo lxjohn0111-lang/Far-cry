@@ -83,7 +83,7 @@ export class Arsenal {
     if (this.cooldown > 0) this.cooldown -= dt;
     this.updateProjectiles(dt);
     this.explosives.update(dt);
-    const canAct = !G.inMenu && !P.dead && !P.inVehicle && !P.ladder && !P.swimming && !P.mantle;
+    const canAct = !G.inMenu && !G.cine && !P.dead && !P.inVehicle && !P.ladder && !P.swimming && !P.mantle;
     const d = this.def;
     // aiming
     this.aiming = canAct && !this.holstered && I.aim() && !P.sprinting && !(vm.busy && vm.actionName() !== 'reload' && vm.actionName() !== 'fire') && !!d;
@@ -190,8 +190,10 @@ export class Arsenal {
     const nh = G.npcs?.raycast(o, d, t);
     const vh = G.vehicles?.raycast(o, d, nh ? nh.t : t);
     const eh = this.explosives.raycast(o, d, vh ? vh.t : nh ? nh.t : t);
+    const th = G.targets?.raycast(o, d, eh ? eh.t : vh ? vh.t : nh ? nh.t : t);
     const end = _v.copy(o).addScaledVector(d, t);
-    if (eh) { end.copy(o).addScaledVector(d, eh.t); this.explosives.damage(eh.e, dmg); G.fx.impact(end, _v2.copy(d).negate(), 'metal'); }
+    if (th) { end.copy(o).addScaledVector(d, th.t); G.targets.damage(th.target, dmg); G.fx.impact(end, _v2.copy(d).negate(), 'metal'); }
+    else if (eh) { end.copy(o).addScaledVector(d, eh.t); this.explosives.damage(eh.e, dmg); G.fx.impact(end, _v2.copy(d).negate(), 'metal'); }
     else if (vh && (!nh || vh.t < nh.t)) { end.copy(o).addScaledVector(d, vh.t); G.vehicles.damage(vh.v, dmg * 0.6, end); G.fx.impact(end, _v2.copy(d).negate(), 'metal'); G.ui?.hitmarker(false, false); }
     else if (nh) {
       end.copy(o).addScaledVector(d, nh.t);
@@ -201,7 +203,7 @@ export class Arsenal {
       G.fx.alpha.spawn({ x: end.x, y: end.y, z: end.z, vx: -d.x, vy: 0.5, vz: -d.z, size: 0.12, size1: 0.5, life: 0.4, color: 0xd8d0c0, alpha: 0.6, frame: 7 });
       if (nh.head && res?.ko) { G.player.stats.headshots++; G.player.vendetta = Math.min(1, G.player.vendetta + 0.08); }
     } else if (wh) {
-      let mat = wh.terrain ? (G.hm.splatAt?.(end.x, end.z)?.[3] > 0.5 ? 'concrete' : 'dirt') : wh.collider?.mat || 'concrete';
+      let mat = wh.terrain ? (G.hm.splatAt(end.x, end.z).pave > 0.5 ? 'concrete' : G.hm.splatAt(end.x, end.z).sand > 0.5 ? 'sand' : 'dirt') : wh.collider?.mat || 'concrete';
       if (wh.collider?.data?.tree) mat = 'wood';
       G.fx.impact(end, _v2.set(wh.nx, wh.ny, wh.nz), mat);
       if (Math.random() < 0.25) G.audio?.play('ricochet', { pos: end, vol: 0.4 });
@@ -224,7 +226,7 @@ export class Arsenal {
     switch (name) {
       case 'magOut': A?.play('magOut'); break;
       case 'magIn': A?.play('magIn'); break;
-      case 'slideRelease': A?.play('slide', { vol: 0.8 }); break;
+      case 'slideRelease': A?.play('slideRack', { vol: 0.8 }); break;
       case 'craneOpen': A?.play('craneOpen'); break;
       case 'craneClose': A?.play('craneClose'); break;
       case 'ejectRounds': for (let i = 0; i < 6; i++) this.ejectShell(); A?.play('shellsDrop'); break;
@@ -368,6 +370,7 @@ export class Arsenal {
     G.audio?.play(kind === 'petardo' ? 'firecracker' : 'explosion', { pos: p, vol: 1.2 });
     G.npcs?.explosion(p, radius, dmg);
     G.vehicles?.explosion(p, radius, dmg);
+    G.targets?.explosion(p, radius, dmg);
     this.explosives.explosion(p, radius);
     const dp = G.player.pos.distanceTo(p);
     if (dp < radius && !G.player.inVehicle) G.player.hurt(dmg * 0.25 * (1 - dp / radius), p, 'explosion');

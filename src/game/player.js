@@ -96,7 +96,7 @@ export class Player {
     const I = G.input, col = G.world.col, hm = G.hm;
     if (this.invuln > 0) this.invuln -= dt;
     // look
-    if (!this.dead && !G.inMenu && !this.inVehicle) {
+    if (!this.dead && !G.inMenu && !this.inVehicle && !G.cine) {
       const sens = 0.0021 * G.settings.sensitivity * (G.weapons?.adsZoomFactor ?? 1);
       const L = I.look();
       this.yaw -= L.dx * sens;
@@ -107,7 +107,7 @@ export class Player {
     const seg = this.maxHealth / this.segments;
     if (!this.dead && G.time - this.lastHurt > 4 && this.health < this.maxHealth) {
       const top = Math.ceil(this.health / seg - 1e-6) * seg;
-      if (this.health < top) this.health = Math.min(top, this.health + dt * 14);
+      if (this.health < top) this.health = Math.min(top, this.health + dt * 14 * (this.regenMul || 1));
     }
     if (this.inVehicle) { this._updateVehicleCam(dt); return; }
     if (this.dead) { this._updateCamera(dt, 0); return; }
@@ -152,7 +152,7 @@ export class Player {
 
   _wishDir() {
     const I = G.input;
-    const a = (G.inMenu || this.dead) ? { x: 0, y: 0 } : I.axis();
+    const a = (G.inMenu || this.dead || G.cine) ? { x: 0, y: 0 } : I.axis();
     const f = _v.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const r = _v2.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     return new THREE.Vector3().addScaledVector(f, a.y).addScaledVector(r, a.x);
@@ -161,7 +161,7 @@ export class Player {
   _updateMove(dt) {
     const I = G.input, col = G.world.col;
     const wish = this._wishDir();
-    const ui = !G.inMenu;
+    const ui = !G.inMenu && !G.cine;
     const ads = G.weapons?.aiming;
     const wantCrouch = ui && I.down('crouch');
     const fwdAmt = wish.dot(this.forward);
@@ -243,10 +243,10 @@ export class Player {
   _footstep() {
     const col = G.world.col;
     let surf = 'grass';
-    if (col.lastGround) surf = col.lastGround.mat === 'wood' ? 'wood' : col.lastGround.mat === 'metal' ? 'metal' : 'stone';
+    if (col.lastGround) surf = col.lastGround.mat === 'wood' ? 'wood' : col.lastGround.mat === 'metal' ? 'metal' : 'concrete';
     else {
       const s = G.hm.splatAt ? G.hm.splatAt(this.pos.x, this.pos.z) : null;
-      if (s) { if (s[3] > 0.5) surf = 'stone'; else if (s[0] > 0.5) surf = 'sand'; else if (s[1] > 0.5 || s[2] > 0.5) surf = 'dirt'; }
+      if (s) { if (s.pave > 0.5) surf = 'concrete'; else if (s.sand > 0.5) surf = 'sand'; else if (s.dirt > 0.5 || s.rock > 0.5) surf = 'dirt'; }
     }
     if (this.pos.y < WATER_Y + 0.3) surf = 'water';
     G.audio?.play('step', { surface: surf, vol: this.crouching ? 0.25 : this.sprinting ? 0.8 : 0.5 });
@@ -254,7 +254,7 @@ export class Player {
 
   _land(fall) {
     const imp = clamp((fall - 0.5) / 6, 0, 1.2);
-    this.landed = imp;
+    this.landed = imp; this._vmLand = imp;
     if (imp > 0.05) G.audio?.play('land', { vol: 0.3 + imp * 0.6 });
     if (fall > 7) this.hurt((fall - 7) * 9, null, 'fall');
     if (fall > 2.5) G.fx?.dust(_v.set(this.pos.x, this.pos.y, this.pos.z), 0.6);

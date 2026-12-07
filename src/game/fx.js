@@ -243,7 +243,7 @@ export class FX {
     this.lights = [];
     for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffaa55, 0, 20, 2); scene.add(l); this.lights.push({ l, t: 0, max: 0, i0: 0 }); }
     this.trails = []; // fireworks rockets & projectile trails
-    this.koStars = [];
+    this._ko = [];
     this.shake = 0;
   }
 
@@ -338,7 +338,7 @@ export class FX {
     if (G.audio) G.audio.play('fireworkBoom', { pos: p, vol: 1 * big });
   }
 
-  koStars(npc) { this.koStars.push({ npc, t: 0, life: 4 }); }
+  koStars(npc) { this._ko.push({ npc, t: 0, life: 4 }); }
 
   update(dt) {
     // fireworks / rockets
@@ -359,9 +359,9 @@ export class FX {
       }
     }
     // KO stars orbiting knocked-out heads (cartoon, PEGI friendly)
-    for (let k = this.koStars.length - 1; k >= 0; k--) {
-      const s = this.koStars[k]; s.t += dt;
-      if (s.t > s.life || !s.npc.headPos) { this.koStars.splice(k, 1); continue; }
+    for (let k = this._ko.length - 1; k >= 0; k--) {
+      const s = this._ko[k]; s.t += dt;
+      if (s.t > s.life || !s.npc.headPos) { this._ko.splice(k, 1); continue; }
       const h = s.npc.headPos(_v);
       if (Math.random() < dt * 30) {
         const a = s.t * 5 + Math.random() * 0.3;

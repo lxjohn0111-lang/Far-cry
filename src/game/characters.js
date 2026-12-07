@@ -393,7 +393,8 @@ export class Character {
     this.root.updateMatrixWorld(true);
     // procedural layers
     this._headLook();
-    if (this.surrenderW > 0.01) this._surrender();
+    if (this.seat) this._seated();
+    else if (this.surrenderW > 0.01) this._surrender();
     else if (this.cowerW > 0.01) this._cower();
     else if (this.weapon) this._aim();
     if (this.hit > 0) { this.hit = Math.max(0, this.hit - adt * 4); this._flinch(); }
@@ -450,6 +451,22 @@ export class Character {
     this._ik(this.armR, this.lenR, grip, pole, 1);
     if (gun.userData.support) { const sp = gun.userData.support.clone().applyMatrix4(gun.matrixWorld); this._ik(this.armL, this.lenL, sp, right.clone().multiplyScalar(-1).add(new THREE.Vector3(0, -1, 0)), 1); }
     else if (pistol && w > 0.5) { this._ik(this.armL, this.lenL, grip.clone().addScaledVector(right, 0.04), right.clone().multiplyScalar(-1).add(new THREE.Vector3(0, -1, 0)), w); }
+  }
+  // seated driver / passenger: thighs forward, shins down, hands on the wheel
+  _seated() {
+    const S = this.seat, b = this.bones;
+    const right = _v3.set(1, 0, 0).applyQuaternion(this.group.getWorldQuaternion(_q));
+    for (const side of ['Left', 'Right']) {
+      this._rotateBoneWorld(b['mixamorig' + side + 'UpLeg'], new THREE.Quaternion().setFromAxisAngle(right, -1.45));
+      this._rotateBoneWorld(b['mixamorig' + side + 'Leg'], new THREE.Quaternion().setFromAxisAngle(right, 1.35));
+    }
+    this._rotateBoneWorld(this.spine, new THREE.Quaternion().setFromAxisAngle(right, -0.12));
+    if (S.wheel) {
+      const w = S.wheel; // world positions for both hands
+      const r2 = right.clone();
+      this._ik(this.armR, this.lenR, w.R, r2.clone().multiplyScalar(-1).add(new THREE.Vector3(0, -1, 0)), 1);
+      this._ik(this.armL, this.lenL, w.L, r2.clone().add(new THREE.Vector3(0, -1, 0)), 1);
+    }
   }
   _surrender() {
     const w = this.surrenderW;

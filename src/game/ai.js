@@ -172,6 +172,7 @@ export class NPCManager {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const n = this.list[i];
       if (n.ko) { this.updateKO(n, dt); continue; }
+      if (n.inVehicle) { n.char.update(dt, cam, (n.pos.x - cam.x) ** 2 + (n.pos.z - cam.z) ** 2); continue; }
       n.think -= dt;
       if (n.think <= 0) { n.think = 0.15 + Math.random() * 0.05; this.brain(n, 0.18); }
       this.act(n, dt);
@@ -181,7 +182,6 @@ export class NPCManager {
       const d2 = (n.pos.x - cam.x) ** 2 + (n.pos.z - cam.z) ** 2;
       n.char.update(dt, cam, d2);
     }
-    for (const n of this.list) if (n.ko) n.char.update(dt, cam, 0);
     this.updateHeat(dt);
   }
 
@@ -397,6 +397,9 @@ export class NPCManager {
         goal = n.goal && n.idleT <= 0 ? null : n.goal;
         if (n.goal && n.dist2(n.goal) >= 4) goal = n.goal;
       }
+    } else if (n.alarmRunner || n.scriptGoal) {
+      goal = n.scriptGoal || n.goal; run = n.scriptGoal ? (n.scriptRun ?? false) : true; faceMove = true;
+      if (n.scriptGoal && n.dist2(n.scriptGoal) < 2.2) { n.scriptGoal = null; const f = n.onArrive; n.onArrive = null; f && f(n); }
     } else if (n.alert === 'combat') {
       const tgt = n.target;
       run = true;

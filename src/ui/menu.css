@@ -1,0 +1,60 @@
+/* ================= Pause menu (map / jobs / arsenal / family / settings) ================= */
+#menu { position: fixed; inset: 0; z-index: 20; display: none; pointer-events: auto; font-family: 'Barlow', sans-serif; color: #fff;
+  background: radial-gradient(ellipse at 30% 20%, rgba(40,18,10,.86), rgba(8,5,4,.94)); backdrop-filter: blur(6px); }
+#menu.on { display: flex; flex-direction: column; animation: menuin .25s ease; }
+@keyframes menuin { from { opacity: 0; transform: scale(1.02); } }
+#menu .top { display: flex; align-items: center; gap: 28px; padding: 22px 40px 0; }
+#menu .logo { font: 700 30px 'Oswald', sans-serif; letter-spacing: .2em; color: var(--cream); }
+#menu .logo small { display: block; font-size: 11px; letter-spacing: .5em; color: var(--gold); margin-top: -4px; }
+#menu .tabs { display: flex; gap: 6px; flex: 1; }
+#menu .tab { font: 600 15px 'Oswald', sans-serif; letter-spacing: .18em; padding: 10px 18px; color: rgba(255,255,255,.55); cursor: pointer; border-bottom: 2px solid transparent; transition: all .15s; }
+#menu .tab:hover { color: #fff; }
+#menu .tab.on { color: var(--gold2); border-color: var(--gold); }
+#menu .cash { font: 700 22px 'Oswald', sans-serif; color: var(--cream); }
+#menu .resume { font: 700 14px 'Oswald', sans-serif; letter-spacing: .2em; background: var(--gold); color: #1a0f08; border: 0; padding: 12px 26px; cursor: pointer; border-radius: 2px; }
+#menu .resume:hover { background: var(--gold2); }
+#menu .body { flex: 1; display: flex; min-height: 0; padding: 18px 40px 30px; gap: 26px; }
+#menu .pane { display: none; flex: 1; min-height: 0; gap: 24px; }
+#menu .pane.on { display: flex; }
+#menu h2 { font: 700 15px 'Oswald', sans-serif; letter-spacing: .25em; color: var(--gold); margin: 4px 0 12px; text-transform: uppercase; }
+#menu .col { flex: 1; min-width: 0; overflow-y: auto; padding-right: 6px; }
+#menu .col::-webkit-scrollbar { width: 6px; } #menu .col::-webkit-scrollbar-thumb { background: rgba(232,194,122,.3); }
+#menu .card { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-left: 3px solid rgba(232,194,122,.4); padding: 12px 16px; margin-bottom: 10px; border-radius: 2px; }
+#menu .card.done { opacity: .5; border-left-color: var(--ok); }
+#menu .card.cur { border-left-color: var(--gold); background: rgba(232,194,122,.1); }
+#menu .card .t { font: 600 17px 'Oswald', sans-serif; letter-spacing: .05em; }
+#menu .card .d { font-size: 14px; color: rgba(255,255,255,.7); margin-top: 4px; line-height: 1.35; }
+#menu .card .r { font: 600 13px 'Barlow'; color: var(--gold2); margin-top: 6px; }
+#menu .btn2 { font: 600 13px 'Oswald', sans-serif; letter-spacing: .15em; padding: 7px 14px; margin-top: 8px; margin-right: 6px; background: transparent; color: var(--gold2); border: 1px solid rgba(232,194,122,.6); cursor: pointer; border-radius: 2px; }
+#menu .btn2:hover:not(:disabled) { background: rgba(232,194,122,.18); }
+#menu .btn2:disabled { opacity: .35; cursor: default; }
+#menu .btn2.red { color: #ff9c90; border-color: rgba(255,90,74,.6); }
+/* map */
+#menu .mapwrap { position: relative; flex: 1; min-height: 0; border: 1px solid rgba(232,194,122,.25); overflow: hidden; background: #0d2a38; }
+#menu .mapwrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+#menu .mapside { width: 300px; }
+#menu .legend div { font-size: 13px; margin: 5px 0; color: rgba(255,255,255,.8); display: flex; align-items: center; gap: 8px; }
+#menu .legend i { width: 12px; height: 12px; display: inline-block; border-radius: 50%; }
+#menu .maptip { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: rgba(255,255,255,.6); }
+/* arsenal */
+#menu .wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+#menu .wcard { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); padding: 12px 14px; border-radius: 2px; }
+#menu .wcard.own { border-color: rgba(232,194,122,.35); }
+#menu .wcard .wn { font: 600 18px 'Oswald'; letter-spacing: .04em; }
+#menu .wcard .ws { font-size: 12px; color: rgba(255,255,255,.55); letter-spacing: .08em; text-transform: uppercase; }
+#menu .stat { display: flex; align-items: center; gap: 8px; font-size: 12px; color: rgba(255,255,255,.7); margin-top: 4px; }
+#menu .stat b { width: 70px; font-weight: 500; }
+#menu .stat .bar { flex: 1; height: 4px; background: rgba(255,255,255,.12); }
+#menu .stat .bar i { display: block; height: 100%; background: var(--gold); }
+/* settings */
+#menu .set { display: flex; align-items: center; gap: 14px; margin: 12px 0; font-size: 15px; }
+#menu .set label { width: 220px; color: rgba(255,255,255,.8); }
+#menu .set input[type=range] { flex: 1; max-width: 300px; accent-color: var(--gold); }
+#menu .set select { background: #1a120c; color: #fff; border: 1px solid rgba(232,194,122,.4); padding: 6px 10px; font: 500 14px 'Barlow'; }
+#menu .set .val { width: 50px; color: var(--gold2); font-weight: 600; }
+#menu .big { font: 700 44px 'Oswald'; color: var(--cream); letter-spacing: .06em; }
+#menu .kv { display: flex; justify-content: space-between; font-size: 15px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+#menu .kv span:last-child { color: var(--gold2); font-weight: 600; }
+#menu .relic { display: inline-block; width: 46px; height: 46px; margin: 4px; border: 1px solid rgba(232,194,122,.3); border-radius: 50%; text-align: center; line-height: 44px; font-size: 20px; color: rgba(232,194,122,.25); }
+#menu .relic.on { color: var(--gold2); background: rgba(232,194,122,.15); box-shadow: 0 0 12px rgba(232,194,122,.3); }
+#menu .foot { position: absolute; bottom: 10px; left: 40px; font-size: 12px; color: rgba(255,255,255,.35); letter-spacing: .1em; }
