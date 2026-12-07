@@ -4,12 +4,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { G } from '../core/ctx.js';
+import { loadModel } from '../core/models.js';
 
 export class Wildlife {
   constructor() { this.flocks = []; this.ground = []; this.ready = false; }
   async load() {
     const L = new GLTFLoader();
-    const get = (n) => L.loadAsync('assets/models/' + n + '.glb').catch(() => null);
+    const get = (n) => loadModel(L, 'assets/models/' + n + '.glb').catch(() => null);
     const [parrot, flamingo, stork, horse] = await Promise.all([get('Parrot'), get('Flamingo'), get('Stork'), get('Horse')]);
     this.src = { parrot, flamingo, stork, horse };
     this.ready = true;

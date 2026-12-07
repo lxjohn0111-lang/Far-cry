@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { G } from '../core/ctx.js';
+import { loadModel } from '../core/models.js';
 import { clamp, lerp, damp, easeInOut, easeInCubic, mulberry32 } from '../core/math.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3();
@@ -281,7 +282,7 @@ function npcGun(kind) {
 export class CharacterFactory {
   async load(progress) {
     const loader = new GLTFLoader();
-    const load = (f) => loader.loadAsync('assets/models/' + f);
+    const load = (f) => loadModel(loader, 'assets/models/' + f);
     const [xbot, soldier, michelle] = await Promise.all([load('Xbot.glb'), load('Soldier.glb'), load('Michelle.glb')]);
     progress?.(0.4);
     this.src = { xbot, soldier, michelle };

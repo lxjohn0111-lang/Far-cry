@@ -39,10 +39,14 @@ class CrazySDK {
   _waitForGlobal(ms) {
     return new Promise((resolve) => {
       const t0 = performance.now();
+      // No SDK script on the page (or it failed to load): don't wait for it.
+      const tag = document.querySelector('script[src*="crazygames-sdk"]');
+      if (!tag) return resolve(window.CrazyGames?.SDK || null);
+      let failed = false; tag.addEventListener('error', () => { failed = true; });
       const tick = () => {
         const s = window.CrazyGames && window.CrazyGames.SDK;
         if (s) return resolve(s);
-        if (performance.now() - t0 > ms) return resolve(null);
+        if (failed || window.__cgSdkFailed || performance.now() - t0 > ms) return resolve(null);
         setTimeout(tick, 50);
       };
       tick();

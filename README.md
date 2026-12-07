@@ -80,6 +80,20 @@ npm run build      # -> dist/
 npm run zip        # -> omerta-crazygames.zip (upload this to CrazyGames)
 ```
 
+### Claude artifact build
+
+```bash
+npm run build:artifact   # -> dist-artifact/
+```
+
+This build runs inside a strict content-security-policy viewer:
+- three.js loads from the jsDelivr CDN through an import map.
+- Fonts come from Google Fonts.
+- Models ship as standard glTF JSON (`.gltf.json`) and are rebuilt into a GLB in memory.
+- The CrazyGames SDK tag is removed.
+
+If the viewer refuses pointer lock, the game falls back to free mouse-look. Moving the cursor near the frame edges keeps the camera turning, and Esc opens and closes the menu.
+
 ### URL parameters for testing
 
 | Parameter | Effect |

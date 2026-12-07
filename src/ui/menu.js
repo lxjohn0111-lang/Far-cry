@@ -40,6 +40,7 @@ export class Menu {
     G.events.on('input:unlock', () => { if (!G.player?.dead && !G.inMenu && G.started && !this._suppress) this.open(); });
     addEventListener('keydown', (e) => {
       if (!this.isOpen) return;
+      if (e.code === 'Escape' && performance.now() - this._openT > 350) { this.close(); return; }
       if (e.code === 'KeyM' && this.tab !== 'map') this.show('map');
       else if ((e.code === 'Tab' || e.code === 'KeyJ') && this.tab !== 'jobs') { e.preventDefault(); this.show('jobs'); }
     });
@@ -49,7 +50,7 @@ export class Menu {
   open(tab) {
     if (G.player?.dead) return;
     if (tab) this.tab = tab;
-    G.inMenu = true;
+    G.inMenu = true; this._openT = performance.now();
     this.el.classList.add('on');
     G.input.exitLock();
     G.sdk.gameplayStop();
@@ -306,6 +307,11 @@ export class Menu {
     el.querySelectorAll('input[type=checkbox]').forEach(i => i.onchange = () => { S[i.dataset.k] = i.checked; G.save.dirty(); });
     el.querySelector('[data-q]').onchange = (e) => { S.quality = e.target.value; G.R.setQuality(e.target.value); G.save.dirty(); };
     el.querySelector('[data-d]').onchange = (e) => { G.save.data ||= {}; G.save.data.difficulty = e.target.value; G.save.dirty(); };
-    el.querySelector('[data-reset]').onclick = () => { if (confirm('Erase all progress and start over?')) G.save.reset(); };
+    const rb = el.querySelector('[data-reset]');
+    rb.onclick = () => { // two-step confirm, no browser dialog
+      if (rb.dataset.armed) { G.save.reset(); return; }
+      rb.dataset.armed = '1'; const t = rb.textContent; rb.textContent = 'Click again to erase everything';
+      setTimeout(() => { delete rb.dataset.armed; rb.textContent = t; }, 4000);
+    };
   }
 }

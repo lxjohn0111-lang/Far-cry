@@ -20,6 +20,9 @@ export class Input {
     this.mouse = { dx: 0, dy: 0, left: false, right: false, leftPressed: false, rightPressed: false, wheel: 0 };
     this.locked = false;
     this.wantLock = false;
+    // Fallback when the page may not lock the pointer (sandboxed frames):
+    // look with plain mouse movement, keep turning near the frame edges.
+    this.freeLook = false; this.everLocked = false; this.mx = 0.5; this.my = 0.5;
     this.lastUnlock = 0;
     this.touch = null;
     this.gesture = false;
@@ -27,6 +30,7 @@ export class Input {
 
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (e.code === 'Escape' && this.freeLook && this.locked) this._setFree(false);
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
       this._gesture();
@@ -46,6 +50,7 @@ export class Input {
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', (e) => {
+      this.mx = e.clientX / Math.max(1, window.innerWidth); this.my = e.clientY / Math.max(1, window.innerHeight);
       if (this.locked) {
         // Clamp crazy spikes some browsers emit on lock.
         const mx = Math.max(-300, Math.min(300, e.movementX || 0));
@@ -54,9 +59,13 @@ export class Input {
       }
     });
     window.addEventListener('wheel', (e) => { if (this.locked) this.mouse.wheel += Math.sign(e.deltaY); }, { passive: true });
+    document.addEventListener('mouseleave', () => { this.mx = 0.5; this.my = 0.5; });
+    document.addEventListener('pointerlockerror', () => this._lockRefused());
     document.addEventListener('pointerlockchange', () => {
+      if (this.freeLook) return;
       const was = this.locked;
       this.locked = document.pointerLockElement === this.canvas;
+      if (this.locked) this.everLocked = true;
       if (was && !this.locked) { this.lastUnlock = performance.now(); G.events.emit('input:unlock'); }
       if (this.locked) G.events.emit('input:lock');
     });
@@ -67,16 +76,30 @@ export class Input {
     if (!this.gesture) { this.gesture = true; G.events.emit('input:gesture'); }
   }
 
+  _lockRefused() {
+    // A refusal before the first successful lock means this page can't lock at all.
+    if (this.everLocked || this.freeLook) return;
+    this.freeLook = true;
+    this._setFree(true);
+  }
+  _setFree(on) {
+    const was = this.locked;
+    this.locked = on;
+    this.canvas.style.cursor = on ? 'none' : '';
+    if (on && !was) G.events.emit('input:lock');
+    if (!on && was) { this.lastUnlock = performance.now(); G.events.emit('input:unlock'); }
+  }
   requestLock() {
+    if (this.freeLook) { if (!this.locked && !this.isTouch) this._setFree(true); return; }
     if (this.locked || this.isTouch) return;
     // Browsers refuse re-lock for ~1s after an Esc unlock.
     if (performance.now() - this.lastUnlock < 1100) return;
     try {
       const p = this.canvas.requestPointerLock({ unadjustedMovement: false });
-      if (p && p.catch) p.catch(() => {});
-    } catch (e) { /* ignore */ }
+      if (p && p.catch) p.catch(() => this._lockRefused());
+    } catch (e) { this._lockRefused(); }
   }
-  exitLock() { if (document.pointerLockElement) document.exitPointerLock(); }
+  exitLock() { if (this.freeLook) { if (this.locked) this._setFree(false); return; } if (document.pointerLockElement) document.exitPointerLock(); }
 
   down(action) { const b = BIND[action]; if (!b) return false; for (const k of b) if (this.keys.has(k)) return true; return this.touch?.down(action) || false; }
   hit(action) { const b = BIND[action]; if (!b) return false; for (const k of b) if (this.pressed.has(k)) return true; return this.touch?.hit(action) || false; }
@@ -100,6 +123,11 @@ export class Input {
   endFrame() {
     this.pressed.clear(); this.released.clear();
     this.mouse.dx = 0; this.mouse.dy = 0; this.mouse.wheel = 0;
+    if (this.freeLook && this.locked && !G.inMenu) { // edge turning
+      const e = 0.08, ex = this.mx < e ? (this.mx - e) / e : this.mx > 1 - e ? (this.mx - 1 + e) / e : 0;
+      const ey = this.my < e ? (this.my - e) / e : this.my > 1 - e ? (this.my - 1 + e) / e : 0;
+      this.mouse.dx += ex * 16; this.mouse.dy += ey * 9;
+    }
     this.mouse.leftPressed = false; this.mouse.rightPressed = false;
     if (this.touch) this.touch.endFrame();
   }
