@@ -105,8 +105,8 @@ export function gunMaterials() {
     // character / arm materials
     skin: new THREE.MeshPhysicalMaterial({ color: 0xa8714f, map: skinTex, bumpMap: pores, bumpScale: 0.35, roughness: 0.58, sheen: 0.25, sheenColor: new THREE.Color(0xc8785a), sheenRoughness: 0.6 }),
     nail: new THREE.MeshPhysicalMaterial({ color: 0xd8b0a0, roughness: 0.3, clearcoat: 0.6 }),
-    jacket: new THREE.MeshPhysicalMaterial({ map: fabric, roughness: 0.85, sheen: 1, sheenColor: new THREE.Color(0x8a8aa0), sheenRoughness: 0.7, bumpMap: weave, bumpScale: 0.5 }),
-    shirt: new THREE.MeshPhysicalMaterial({ color: 0xf2efe8, roughness: 0.7, sheen: 0.5, sheenColor: new THREE.Color(0xffffff), bumpMap: weave, bumpScale: 0.3 }),
+    jacket: new THREE.MeshPhysicalMaterial({ map: fabric, roughness: 0.85, sheen: 1, sheenColor: new THREE.Color(0x8a8aa0), sheenRoughness: 0.7, bumpMap: weave, bumpScale: 0.5, side: THREE.DoubleSide }), // double-sided: a sleeve cut by the near plane shows its lining, not a hole
+    shirt: new THREE.MeshPhysicalMaterial({ color: 0xe4e0d7, roughness: 0.8, specularIntensity: 0.4, sheen: 0.3, sheenColor: new THREE.Color(0xc8c4bc), bumpMap: weave, bumpScale: 0.3 }),
     bandage: new THREE.MeshStandardMaterial({ color: 0xf0ebe0, roughness: 0.95, bumpMap: weave, bumpScale: 1.2, side: THREE.DoubleSide }),
     dart: new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 0.6 }),
   };
@@ -278,8 +278,8 @@ B.smg = (M) => {
   const trig = pivot(root, 'trigger', 0, 0.0, -0.025);
   add(trig, profile([[0, 0], [-0.004, -0.016], [0.001, -0.017], [0.004, 0]], 0.006, 0.0008), M.steelDark);
   // butt stock
-  add(root, profile([[0.03, 0.04], [0.3, 0.03], [0.31, -0.06], [0.28, -0.07], [0.12, -0.02], [0.04, 0.0]], 0.036, 0.006, 4), M.wood);
-  add(root, rbox(0.04, 0.1, 0.012, 0.003), M.rubber, 0, -0.012, 0.31);
+  add(root, profile([[0.03, 0.03], [0.08, 0.012], [0.3, -0.004], [0.31, -0.08], [0.28, -0.09], [0.12, -0.03], [0.04, 0.0]], 0.036, 0.006, 4), M.wood); // comb dropped below the sight line
+  add(root, rbox(0.04, 0.09, 0.012, 0.003), M.rubber, 0, -0.046, 0.31);
   // vertical foregrip
   add(root, profile([[-0.16, 0.0], [-0.17, -0.09], [-0.135, -0.094], [-0.13, 0.0]], 0.03, 0.006, 4), M.wood);
   // drum magazine
@@ -310,8 +310,8 @@ B.carbine = (M) => {
   add(root, rbox(0.014, 0.008, 0.012, 0.001), M.steelDark, 0, 0.044, -0.16);
   add(root, rbox(0.036, 0.03, 0.22, 0.01), M.woodLight, 0, 0.016, -0.24);          // forend
   // stock
-  add(root, profile([[0.012, 0.03], [0.07, 0.026], [0.32, 0.01], [0.33, -0.1], [0.3, -0.112], [0.12, -0.05], [0.04, -0.038], [0.012, -0.012]], 0.036, 0.007, 5), M.woodLight);
-  add(root, rbox(0.04, 0.12, 0.01, 0.004), M.brass, 0, -0.04, 0.333, 0.1);
+  add(root, profile([[0.012, 0.03], [0.055, 0.016], [0.32, -0.008], [0.33, -0.112], [0.3, -0.124], [0.12, -0.056], [0.04, -0.038], [0.012, -0.012]], 0.036, 0.007, 5), M.woodLight); // dropped comb: clears the sight line when aiming
+  add(root, rbox(0.04, 0.116, 0.01, 0.004), M.brass, 0, -0.065, 0.333, 0.1);
   // loading gate (right side)
   add(root, rbox(0.002, 0.012, 0.024, 0.001), M.steelDark, 0.0158, 0.012, -0.05);
   // lever (pivots at front-bottom of the receiver)
@@ -365,7 +365,7 @@ B.crossbow = (M) => {
   const root = new THREE.Group(); const P = {};
   add(root, profile([[0.03, 0.03], [-0.36, 0.03], [-0.38, 0.012], [-0.06, 0.0], [-0.04, -0.012], [0.0, -0.012], [0.03, 0.0]], 0.034, 0.005, 4), M.woodLight); // tiller
   add(root, profile([[0.0, 0.0], [-0.006, -0.08], [0.028, -0.086], [0.038, 0.0]], 0.03, 0.006, 4), M.woodLight);    // grip
-  add(root, profile([[0.03, 0.026], [0.26, 0.02], [0.27, -0.07], [0.24, -0.08], [0.1, -0.02], [0.04, -0.01]], 0.034, 0.006, 4), M.woodLight); // stock
+  add(root, profile([[0.03, 0.022], [0.08, 0.006], [0.26, -0.006], [0.27, -0.082], [0.24, -0.092], [0.1, -0.026], [0.04, -0.01]], 0.034, 0.006, 4), M.woodLight); // stock (dropped comb)
   add(root, rbox(0.012, 0.004, 0.36, 0.001), M.brass, 0, 0.034, -0.18); // rail
   // prod (limbs) with riser
   add(root, rbox(0.05, 0.03, 0.03, 0.006), M.steelDark, 0, 0.026, -0.37);

@@ -140,9 +140,11 @@ export class Renderer {
     this.grade = new ShaderPass(GradeShader);
     this.output = new OutputPass();
     this.fxaa = new FXAAPass();
+    // the viewmodel is drawn after bloom: sunlit cuffs and chrome a few centimetres
+    // from the lens would otherwise smear a halo over the bottom of the screen
     this.composer.addPass(this.worldPass);
-    this.composer.addPass(this.vmPass);
     this.composer.addPass(this.bloom);
+    this.composer.addPass(this.vmPass);
     this.composer.addPass(this.grade);
     this.composer.addPass(this.output);
     this.composer.addPass(this.fxaa);

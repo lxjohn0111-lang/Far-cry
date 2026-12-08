@@ -68,6 +68,7 @@ export class Player {
     if (this.dead) return;
     this.dead = true;
     if (this.inVehicle) G.vehicles?.exit(this.inVehicle, true);
+    G.weapons?.cancelReload();
     G.vm.cancel();
     G.events.emit('player:ko');
   }
@@ -276,6 +277,7 @@ export class Player {
         if (lg && lg.data?.noStand) return false;
         this.mantle = { t: 0, dur: 0.32 + h * 0.12, from: this.pos.clone(), to: new THREE.Vector3(px + f.x * 0.25, top, pz + f.z * 0.25), h };
         this.vel.set(0, 0, 0);
+        G.weapons?.cancelReload();
         G.vm.play('mantle');
         G.audio?.play('mantle', { vol: 0.6 });
         return true;

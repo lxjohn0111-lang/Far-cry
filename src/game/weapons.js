@@ -84,6 +84,9 @@ export class Arsenal {
     this.updateProjectiles(dt);
     this.explosives.update(dt);
     const canAct = !G.inMenu && !G.cine && !P.dead && !P.inVehicle && !P.ladder && !P.swimming && !P.mantle;
+    // a reload cut short by another animation (knock-out, vault, ...) must never leave
+    // the weapon locked in the reloading state: no reload animation, no reload
+    if (this.reloading && !/reload/i.test(vm.actionName() || '')) { this.reloading = false; this.perRound = false; }
     const d = this.def;
     // aiming
     this.aiming = canAct && !this.holstered && I.aim() && !P.sprinting && !(vm.busy && vm.actionName() !== 'reload' && vm.actionName() !== 'fire') && !!d;

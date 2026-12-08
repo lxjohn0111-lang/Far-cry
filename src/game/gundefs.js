@@ -10,15 +10,18 @@ export const ph = (t, a, b, e = easeInOut) => e(clamp((t - a) / (b - a), 0, 1));
 export const bell = (t, a, m, b) => (t <= a || t >= b) ? 0 : t < m ? easeInOut((t - a) / (m - a)) : easeInOut(1 - (t - m) / (b - m));
 export const jitter = (t, f, a) => (Math.sin(t * f * 6.283) * 0.6 + Math.sin(t * f * 15.1 + 1.3) * 0.4) * a;
 
-// common grips
-const PISTOL_R = [0.03, -0.052, 0.078, -0.3, 0.32, -PI / 2];
-const PISTOL_L = [-0.036, -0.07, 0.062, -0.25, -0.5, PI / 2 + 0.15];
+// common grips (wrist transforms fitted against the gun meshes)
+const PISTOL_R = [0.0587, -0.0961, 0.0749, 0.4645, 0.227, -1.446];
+const PISTOL_L = [-0.08, -0.0926, 0.0489, -0.0336, -0.5825, 1.6636];
 
 export const WEAPONS = {
   pistol: {
     name: 'Colomba .45', desc: 'Reliable semi-auto sidearm with walnut grips and the family rose.', slot: 0, price: 0,
     hip: [0.11, -0.14, -0.46, 0, 0, 0], ads: [0, -0.047, -0.4, 0, 0, 0], sprint: [0.08, -0.24, -0.34, -0.7, 0.55, 0.35],
     gripR: PISTOL_R, gripL: PISTOL_L, poseR: 'trigger', poseL: 'cup',
+    // finger poses fitted to this gun's geometry (contacts without penetration)
+    fitR: { i: [-0.052, 1.393, 0.749], m: [1.144, 1.096, 0.636], r: [0.952, 1.166, 0.676], p: [0.73, 1.085, 0.629], t: [-1.355, -0.305, 0.152, 0.531, 0.2], s: 0.078, si: -0.288 },
+    fitL: { i: [0.415, 2.236, 1.411], m: [0.601, 1.643, 0.953], r: [1.086, 1.089, 0.632], p: [1.452, 1.287, 0.746], t: [0.34, 0.735, 1.032, 0.378, 0.299], s: 0.491, si: -0.284 },
     dmg: 34, rpm: 380, auto: false, mag: 9, reserve: 72, pellets: 1, spread: 0.012, adsSpread: 0.002, range: 90, recoil: 1, kick: 0.035, zoom: 1.25,
     reloadT: 1.5, reloadEmptyT: 1.8, equipT: 0.5, sound: 'pistol', ammoName: '.45 ACP', shell: 'shells', moveSpread: 0.02,
     fire(t, A, P) {
@@ -75,7 +78,10 @@ export const WEAPONS = {
   revolver: {
     name: 'Signora .357', desc: 'Nickel six-shooter. Heavy hitter, slow but stylish reload.', slot: 0, price: 1400,
     hip: [0.11, -0.14, -0.46, 0, 0, 0], ads: [0, -0.041, -0.4, 0, 0, 0], sprint: [0.08, -0.24, -0.34, -0.7, 0.55, 0.35],
-    gripR: [0.03, -0.058, 0.084, -0.35, 0.3, -PI / 2], gripL: [-0.036, -0.08, 0.068, -0.3, -0.5, PI / 2 + 0.15], poseR: 'trigger', poseL: 'cup',
+    gripR: [0.0712, -0.1371, 0.0768, 0.6044, 0.3577, -1.4431], gripL: [-0.0888, -0.1276, 0.0518, -0.0393, -0.6417, 2.0961], poseR: 'trigger', poseL: 'cup',
+    // finger poses fitted to this gun's geometry (contacts without penetration)
+    fitR: { i: [-0.144, 0.814, 0.407], m: [0.364, 1.101, 0.638], r: [0.544, 1.002, 0.581], p: [1.016, 1.387, 0.804], t: [-0.635, 0.662, 0.204, 0.642, 0.2], s: 0.247, si: 0.006 },
+    fitL: { i: [1.334, 1.647, 0.947], m: [1.359, 2.176, 1.262], r: [1.95, 1.665, 0.966], p: [1.731, 1.499, 0.869], t: [-0.344, 0.86, 0.391, 0.358, 0.295], s: 0.21, si: 0.412 },
     dmg: 70, rpm: 150, auto: false, mag: 6, reserve: 36, pellets: 1, spread: 0.01, adsSpread: 0.0012, range: 110, recoil: 2.2, kick: 0.07, zoom: 1.3,
     reloadT: 2.6, equipT: 0.9, sound: 'revolver', ammoName: '.357', moveSpread: 0.02,
     fire(t, A, P, X) {
@@ -134,7 +140,10 @@ export const WEAPONS = {
   lupara: {
     name: 'Lupara', desc: 'Sawn-off double barrel with engraved silver receiver. A family heirloom.', slot: 1, price: 0,
     hip: [0.13, -0.16, -0.33, 0, 0, 0], ads: [0, -0.044, -0.27, 0, 0, 0], sprint: [0.06, -0.2, -0.22, -0.4, 0.75, 0.5],
-    gripR: [0.032, -0.062, 0.1, -0.55, 0.35, -PI / 2], gripL: [-0.02, -0.03, -0.17, 0.05, -1.25, PI], poseR: 'trigger', poseL: 'support',
+    gripR: [0.0453, -0.1192, 0.075, 0.3872, 0.5921, -2.5913], gripL: [-0.0488, -0.0439, -0.2208, 0.0737, -1.003, 2.8743], poseR: 'trigger', poseL: 'support',
+    // finger poses fitted to this gun's geometry (contacts without penetration)
+    fitR: { i: [0.069, 1.183, 0.721], m: [1.193, 2.129, 1.235], r: [1.542, 2.087, 1.21], p: [1.766, 2.069, 1.2], t: [-0.108, -0.208, 0.729, 0.356, 0.196], s: 0.167, si: 0.312 },
+    fitL: { i: [1.219, 0.81, 0.613], m: [1.733, 2.286, 1.326], r: [1.921, 2.25, 1.305], p: [2.054, 1.659, 0.962], t: [0.174, 0.467, 0.096, 0.358, 0.297], s: 0.045, si: 0.148 },
     dmg: 16, rpm: 260, auto: false, mag: 2, reserve: 24, pellets: 9, spread: 0.055, adsSpread: 0.04, range: 30, recoil: 3.2, kick: 0.09, zoom: 1.15,
     reloadT: 2.1, equipT: 0.6, sound: 'shotgun', ammoName: '12 gauge', moveSpread: 0.02,
     fire(t, A, P, X) {
@@ -155,8 +164,13 @@ export const WEAPONS = {
       A.L.w = ph(t, 0.35, 0.5) * (1 - ph(t, 1.45, 1.62)); A.L.space = 'gun';
       const away = ph(t, 0.42, 0.7) * (1 - ph(t, 0.8, 1.05));
       const drop = ph(t, 1.05, 1.3);
-      A.L.p.set(-0.03 - 0.06 * away, 0.06 + 0.04 * (1 - drop) - 0.3 * away, 0.02 + 0.06 * away);
-      A.L.r.set(0.9, -0.3, PI * 0.15);
+      // thumb and index pinch the shell rims, fingers along the (tipped) bore: wrist
+      // placed from the pinch point; between pluck and load the hand dips to the pocket
+      const ba = -0.62 * open, ca = Math.cos(ba), sa = Math.sin(ba), up = 1 - drop;
+      const ly = 0.024 + 0.05 * up, lz = 0.072 + 0.06 * up;
+      const py = ly * ca - lz * sa - 0.002, pz = ly * sa + lz * ca - 0.066;
+      A.L.p.set(-0.012 - 0.08 * away, py + 0.035 * ca - 0.12 * sa - 0.28 * away, pz + 0.035 * sa + 0.12 * ca + 0.05 * away);
+      A.L.r.set(ba - 0.1, -0.2, 0.2);
       A.Lpose = t < 1.3 ? 'pinch' : 'cup';
       X.prop('shellPair', t > 0.75 && t < 1.31, 'gunBarrels', 0, 0.024 + 0.05 * (1 - drop), 0.006 + 0.06 * (1 - drop), -0.9 * (1 - drop));
       // snap closed with an upward flick
@@ -182,7 +196,10 @@ export const WEAPONS = {
   smg: {
     name: 'Pianola', desc: 'Drum-fed submachine gun. Plays a very loud song.', slot: 1, price: 3200,
     hip: [0.13, -0.17, -0.27, 0, 0, 0], ads: [0, -0.052, -0.21, 0, 0, 0], sprint: [0.05, -0.18, -0.2, -0.3, 0.85, 0.6],
-    gripR: [0.032, -0.05, 0.09, -0.35, 0.32, -PI / 2], gripL: [-0.034, -0.05, -0.08, -0.2, -0.45, PI / 2 + 0.1], poseR: 'trigger', poseL: 'grip',
+    gripR: [0.0611, -0.0959, 0.0745, 0.7487, 0.2714, -1.3521], gripL: [-0.082, -0.0867, -0.1728, -0.0203, -1.1427, 1.8508], poseR: 'trigger', poseL: 'grip',
+    // finger poses fitted to this gun's geometry (contacts without penetration)
+    fitR: { i: [0.041, 0.808, 0.493], m: [0.727, 1.146, 0.664], r: [0.77, 1.06, 0.615], p: [0.874, 0.745, 0.432], t: [-0.651, 0.298, 0.502, 0.549, 0.199], s: -0.033, si: -0.579 },
+    fitL: { i: [1.856, 1.843, 1.007], m: [1.487, 2.192, 1.272], r: [1.252, 2.504, 1.452], p: [1.334, 1.801, 1.045], t: [-0.306, 0.8, 0.497, 0.375, 0.298], s: -0.005, si: -0.281 },
     dmg: 17, rpm: 720, auto: true, mag: 50, reserve: 200, pellets: 1, spread: 0.022, adsSpread: 0.009, range: 70, recoil: 0.55, kick: 0.018, zoom: 1.25,
     reloadT: 2.7, equipT: 0.6, sound: 'smg', ammoName: '.45 ACP', moveSpread: 0.025, shell: 'shells',
     fire(t, A, P) {
@@ -228,7 +245,10 @@ export const WEAPONS = {
   carbine: {
     name: 'Mustang Carbine', desc: 'Brass-framed lever action. Every shot is a little ceremony.', slot: 2, price: 2600,
     hip: [0.14, -0.16, -0.25, 0, 0, 0], ads: [0, -0.049, -0.17, 0, 0, 0], sprint: [0.05, -0.18, -0.16, -0.3, 0.85, 0.6],
-    gripR: [0.032, -0.058, 0.1, -0.55, 0.35, -PI / 2], gripL: [-0.02, -0.0, -0.25, 0.05, -1.25, PI], poseR: 'trigger', poseL: 'support',
+    gripR: [0.091, -0.0582, 0.0218, 0.1623, 0.7485, -1.4928], gripL: [-0.0606, -0.0098, -0.212, -0.1397, -0.7582, 2.8786], poseR: 'trigger', poseL: 'support',
+    // finger poses fitted to this gun's geometry (contacts without penetration)
+    fitR: { i: [0.749, 1.674, 0.848], m: [1.217, 1.291, 0.749], r: [0.987, 1.269, 0.736], p: [1.656, 1.485, 0.861], t: [-0.431, -0.075, 0.591, 0.483, 0.157], s: 0.055, si: -0.091 },
+    fitL: { i: [0.496, 1.296, 0.783], m: [0.934, 1.299, 0.754], r: [1.251, 1.158, 0.672], p: [1.6, 1.481, 0.859], t: [-0.707, 0.136, -0.028, 0.26, 0.15], s: 0.316, si: -0.341 },
     dmg: 58, rpm: 100, auto: false, mag: 8, reserve: 48, pellets: 1, spread: 0.014, adsSpread: 0.0008, range: 160, recoil: 1.8, kick: 0.05, zoom: 1.6,
     reloadT: 0.55, perRound: true, equipT: 0.6, sound: 'rifle', ammoName: '.44-40', moveSpread: 0.03, cycle: 0.55,
     fire(t, A, P, X) {
@@ -280,7 +300,10 @@ export const WEAPONS = {
   sniper: {
     name: 'Falco Long Rifle', desc: 'Bolt-action with a 6x scope. Patience is a weapon.', slot: 2, price: 4800,
     hip: [0.14, -0.17, -0.25, 0, 0, 0], ads: [0, -0.072, -0.12, 0, 0, 0], sprint: [0.05, -0.18, -0.16, -0.3, 0.85, 0.6],
-    gripR: [0.032, -0.064, 0.105, -0.6, 0.35, -PI / 2], gripL: [-0.02, -0.004, -0.3, 0.05, -1.25, PI], poseR: 'trigger', poseL: 'support',
+    gripR: [0.0787, -0.0789, -0.0203, 0.2171, 1.1716, -2.6677], gripL: [-0.0651, -0.0228, -0.212, -0.1397, -0.7582, 2.8786], poseR: 'trigger', poseL: 'support',
+    // finger poses fitted to this gun's geometry (contacts without penetration)
+    fitR: { i: [1.044, 1.427, 0.774], m: [1.938, 1.599, 0.927], r: [1.599, 1.333, 0.773], p: [1.486, 0.928, 0.538], t: [-0.269, -0.112, -0.273, -0.217, 0.027], s: -0.417, si: -0.73 },
+    fitL: { i: [0.496, 1.296, 0.783], m: [0.934, 1.299, 0.754], r: [1.251, 1.158, 0.672], p: [1.6, 1.481, 0.859], t: [-0.707, 0.136, -0.028, 0.26, 0.15], s: 0.316, si: -0.341 },
     dmg: 140, rpm: 50, auto: false, mag: 5, reserve: 25, pellets: 1, spread: 0.03, adsSpread: 0.0, range: 400, recoil: 3, kick: 0.07, zoom: 6, scope: true,
     reloadT: 2.4, equipT: 0.7, sound: 'sniper', ammoName: '7.62mm', moveSpread: 0.04, cycle: 0.95,
     fire(t, A, P, X) {
@@ -317,7 +340,10 @@ export const WEAPONS = {
   crossbow: {
     name: 'Silenzio', desc: 'A silent crossbow. Bolts can be recovered from the knocked-out.', slot: 2, price: 2200,
     hip: [0.13, -0.16, -0.25, 0, 0, 0], ads: [0, -0.065, -0.18, 0, 0, 0], sprint: [0.05, -0.18, -0.16, -0.3, 0.85, 0.6],
-    gripR: [0.03, -0.05, 0.085, -0.35, 0.32, -PI / 2], gripL: [-0.02, 0.005, -0.27, 0.05, -1.25, PI], poseR: 'trigger', poseL: 'support',
+    gripR: [0.0604, -0.1361, 0.0566, 0.8996, 0.259, -1.3537], gripL: [-0.0596, -0.0038, -0.212, -0.1397, -0.7582, 2.8786], poseR: 'trigger', poseL: 'support',
+    // finger poses fitted to this gun's geometry (contacts without penetration)
+    fitR: { i: [0.06, 1.034, 0.668], m: [0.493, 1.01, 0.586], r: [0.819, 0.907, 0.526], p: [1.025, 1.36, 0.789], t: [-0.478, 0.493, 0.496, 0.529, 0.206], s: 0.013, si: -0.417 },
+    fitL: { i: [0.496, 1.296, 0.783], m: [0.934, 1.299, 0.754], r: [1.251, 1.158, 0.672], p: [1.6, 1.481, 0.859], t: [-0.707, 0.136, -0.028, 0.26, 0.15], s: 0.316, si: -0.341 },
     dmg: 120, rpm: 60, auto: false, mag: 1, reserve: 16, pellets: 1, spread: 0.01, adsSpread: 0.0, range: 120, recoil: 0.8, kick: 0.02, zoom: 1.7, silent: true, projectile: 'bolt',
     reloadT: 1.6, equipT: 0.6, sound: 'crossbow', ammoName: 'bolts', moveSpread: 0.02,
     fire(t, A, P) {
@@ -349,7 +375,10 @@ export const WEAPONS = {
   launcher: {
     name: 'Festa', desc: 'Festival firework launcher. Every outpost deserves a celebration.', slot: 3, price: 6500,
     hip: [0.16, -0.19, -0.28, 0, 0, 0], ads: [0, -0.13, -0.26, 0, 0, 0], sprint: [0.06, -0.2, -0.2, -0.4, 0.7, 0.4],
-    gripR: [0.03, -0.05, 0.085, -0.35, 0.32, -PI / 2], gripL: [-0.034, -0.05, -0.24, -0.2, -0.45, PI / 2 + 0.1], poseR: 'trigger', poseL: 'grip',
+    gripR: [0.0599, -0.135, 0.0655, 0.7192, 0.254, -1.4769], gripL: [-0.082, -0.0867, -0.2728, -0.0203, -1.1427, 1.8508], poseR: 'trigger', poseL: 'grip',
+    // finger poses fitted to this gun's geometry (contacts without penetration)
+    fitR: { i: [-0.101, 0.868, 0.536], m: [0.631, 1.082, 0.627], r: [0.662, 1.127, 0.654], p: [0.958, 1.408, 0.817], t: [-0.703, 0.269, 0.512, 0.524, 0.2], s: 0.024, si: -0.085 },
+    fitL: { i: [1.856, 1.843, 1.007], m: [1.487, 2.192, 1.272], r: [1.252, 2.504, 1.452], p: [1.334, 1.801, 1.045], t: [-0.306, 0.8, 0.497, 0.375, 0.298], s: -0.005, si: -0.281 },
     dmg: 220, rpm: 40, auto: false, mag: 1, reserve: 6, pellets: 1, spread: 0.01, adsSpread: 0.0, range: 200, recoil: 2.5, kick: 0.08, zoom: 1.35, projectile: 'rocket',
     reloadT: 1.9, equipT: 0.7, sound: 'launcher', ammoName: 'rockets', moveSpread: 0.02,
     fire(t, A, P) { A.trig = 1 - ph(t, 0.05, 0.2); A.gr.x += 0.22 * bell(t, 0, 0.06, 0.5); A.gp.z += 0.05 * bell(t, 0, 0.04, 0.4); },

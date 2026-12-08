@@ -362,18 +362,23 @@ export class ViewModel {
     this.bobPhase += dt * (st.sprint ? 13.5 : 9.5) * Math.min(1, st.speed / 3 + 0.2);
     // landing spring
     if (st.landed) this.landV -= st.landed * 0.9;
-    this.landV += (-this.land * 160 - this.landV * 14) * dt; this.land += this.landV * dt;
     // sway spring (mouse lag)
     const lx = clamp(st.look.dx * 0.0016, -0.08, 0.08), ly = clamp(st.look.dy * 0.0016, -0.08, 0.08);
     const swayK = 1 - this.aim * 0.7;
-    this.swayV.x += (-lx * 90 * swayK - this.sway.x * 120 - this.swayV.x * 16) * dt;
-    this.swayV.y += (-ly * 90 * swayK - this.sway.y * 120 - this.swayV.y * 16) * dt;
-    this.sway.x += this.swayV.x * dt; this.sway.y += this.swayV.y * dt;
-    // recoil springs
+    // landing, sway and recoil springs: integrated in small fixed substeps, since a
+    // single explicit step of a slow frame (>= 0.09 s) makes these stiff springs
+    // blow up and fling the gun and hands off screen
     const R = this.recoil;
-    R.vz += (-R.z * 260 - R.vz * 22) * dt; R.z += R.vz * dt;
-    R.vrx += (-R.rx * 220 - R.vrx * 18) * dt; R.rx += R.vrx * dt;
-    R.vry += (-R.ry * 200 - R.vry * 18) * dt; R.ry += R.vry * dt;
+    const nSub = Math.min(30, Math.ceil(dt / 0.008)), h = dt / Math.max(1, nSub);
+    for (let i = 0; i < nSub; i++) {
+      this.landV += (-this.land * 160 - this.landV * 14) * h; this.land += this.landV * h;
+      this.swayV.x += (-lx * 90 * swayK - this.sway.x * 120 - this.swayV.x * 16) * h;
+      this.swayV.y += (-ly * 90 * swayK - this.sway.y * 120 - this.swayV.y * 16) * h;
+      this.sway.x += this.swayV.x * h; this.sway.y += this.swayV.y * h;
+      R.vz += (-R.z * 260 - R.vz * 22) * h; R.z += R.vz * h;
+      R.vrx += (-R.rx * 220 - R.vrx * 18) * h; R.rx += R.vrx * h;
+      R.vry += (-R.ry * 200 - R.vry * 18) * h; R.ry += R.vry * h;
+    }
 
     // ---- action animation
     let hideGun = 0;
