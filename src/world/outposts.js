@@ -244,7 +244,7 @@ const LAYOUTS = {
     for (let i = 0; i < 4; i++) {
       const gx = L.x - 30 + i * 14, gz = L.z - 26, gy = W.hm.heightAt(gx, gz);
       W.B(gx, gz).cylAt(0.4, 6, 6, 16, gx, gy + 2.8, gz, { layer: 'stucco', color: 0xb0a090, uvScale: 2 });
-      W.col.cone(gx, gy - 0.2, gz, 6, 0.4, 6, 5, 'stone', { cover: true });
+      W.col.cone(gx, gy - 0.2, gz, 6, 0.4, 6, 12, 'stone', { cover: true }); // fine bands so the slope has no invisible ledges
     }
     // conveyor
     const cy = W.hm.heightAt(L.x, L.z);

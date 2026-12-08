@@ -303,6 +303,8 @@ export class NPCManager {
       const d2 = n.dist2(p);
       if (d2 > r * r) continue;
       if (n.faction === 'civil') { if (kind !== 'step') this.flee(n, p); continue; }
+      // these noises are the player's own: family and allies must not go hunting toward them
+      if (!n.hostileToPlayer) continue;
       if (n.alert === 'combat') continue;
       if (kind === 'gunshot' || kind === 'explosion') {
         if (d2 < (r * 0.45) ** 2) { n.lastKnown.copy(G.player.pos); this.enterCombat(n); }

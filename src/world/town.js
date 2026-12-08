@@ -187,6 +187,8 @@ function buildVillaValenti(W, rng) {
   B.box(10, 4, 7, gf.m(0, 2, -1.5), { layer: 'stucco', color: 0xf6e7cf, uvScale: 3, skip: 'pz' });
   B.box(10.6, 0.25, 8, gf.m(0, 4.1, -1.2), { layer: 'rooftile', color: 0xffffff, uvScale: 2 });
   for (const sx of [-1, 1]) W.col.box(...gf.p(sx * 4.85, 2, -1.5), 0.3, 4, 7, ry, 'stone', { building: true });
+  // door-frame posts give the open front's wall ends the same thickness as their colliders
+  for (const sx of [-1, 1]) B.box(0.34, 4, 0.34, gf.m(sx * 4.85, 2, 1.85), { layer: 'stucco', color: 0xffffff, uvScale: 2 });
   W.col.box(...gf.p(0, 2, -4.9), 10, 4, 0.3, ry, 'stone', { building: true });
   W.col.box(...gf.p(0, 4.1, -1.5), 10.6, 0.25, 7.6, ry, 'stone', { noNav: true });
   // workbench

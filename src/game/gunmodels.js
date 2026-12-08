@@ -234,7 +234,7 @@ B.revolver = (M) => {
 B.lupara = (M) => {
   const root = new THREE.Group(); const P = {};
   // stock: sawn-off pistol grip in walnut
-  add(root, profile([[0.0, 0.02], [0.05, 0.016], [0.1, -0.02], [0.13, -0.075], [0.105, -0.1], [0.075, -0.09], [0.035, -0.045], [0.012, -0.03], [0.0, -0.006]], 0.034, 0.006, 5), M.gripCheck);
+  add(root, profile([[0.0, 0.018], [0.04, 0.008], [0.1, -0.024], [0.13, -0.075], [0.105, -0.1], [0.075, -0.09], [0.035, -0.045], [0.012, -0.03], [0.0, -0.006]], 0.034, 0.006, 5), M.gripCheck);
   // engraved receiver
   add(root, rbox(0.044, 0.044, 0.072, 0.006), M.engraved, 0, 0.012, -0.03);
   // trigger guard + double triggers
@@ -278,8 +278,8 @@ B.smg = (M) => {
   const trig = pivot(root, 'trigger', 0, 0.0, -0.025);
   add(trig, profile([[0, 0], [-0.004, -0.016], [0.001, -0.017], [0.004, 0]], 0.006, 0.0008), M.steelDark);
   // butt stock
-  add(root, profile([[0.03, 0.03], [0.08, 0.012], [0.3, -0.004], [0.31, -0.08], [0.28, -0.09], [0.12, -0.03], [0.04, 0.0]], 0.036, 0.006, 4), M.wood); // comb dropped below the sight line
-  add(root, rbox(0.04, 0.09, 0.012, 0.003), M.rubber, 0, -0.046, 0.31);
+  add(root, profile([[0.03, 0.012], [0.08, 0.0], [0.3, -0.016], [0.31, -0.092], [0.28, -0.102], [0.12, -0.04], [0.04, -0.01]], 0.036, 0.006, 4), M.wood); // dropped comb: below the sight line
+  add(root, rbox(0.04, 0.084, 0.012, 0.003), M.rubber, 0, -0.058, 0.31);
   // vertical foregrip
   add(root, profile([[-0.16, 0.0], [-0.17, -0.09], [-0.135, -0.094], [-0.13, 0.0]], 0.03, 0.006, 4), M.wood);
   // drum magazine
