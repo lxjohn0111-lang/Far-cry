@@ -97,6 +97,7 @@ async function boot() {
   await frame();
   G.chars = new CharacterFactory();
   await G.chars.load();
+  await G.vm.loadHands();
   setLoading(0.88, 'Calling the family');
   const game = new Game();
   await game.init((p, st) => setLoading(0.88 + p * 0.1, st));
@@ -111,7 +112,9 @@ async function boot() {
   let last = performance.now();
   const loop = (now) => {
     requestAnimationFrame(loop);
-    const rawDt = Math.min(0.1, (now - last) / 1000); last = now;
+    // rAF timestamps can be earlier than the performance.now() taken before the
+    // first frame: never feed a negative step into the simulation
+    const rawDt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = Math.max(last, now);
     G.rawDt = rawDt; G.dt = rawDt * G.timeScale; G.time += G.dt; G.realTime += rawDt; G.frame++;
     try { game.update(rawDt); } catch (e) { console.error(e); if (!window.__errLogged) { window.__errLogged = true; window.__err = String(e.stack || e); } }
     if (!G.noRender) R.render(rawDt);

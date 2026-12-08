@@ -17,7 +17,7 @@ const PISTOL_L = [-0.036, -0.07, 0.062, -0.25, -0.5, PI / 2 + 0.15];
 export const WEAPONS = {
   pistol: {
     name: 'Colomba .45', desc: 'Reliable semi-auto sidearm with walnut grips and the family rose.', slot: 0, price: 0,
-    hip: [0.11, -0.125, -0.42, 0, 0, 0], ads: [0, -0.047, -0.4, 0, 0, 0], sprint: [0.08, -0.24, -0.34, -0.7, 0.55, 0.35],
+    hip: [0.11, -0.14, -0.46, 0, 0, 0], ads: [0, -0.047, -0.4, 0, 0, 0], sprint: [0.08, -0.24, -0.34, -0.7, 0.55, 0.35],
     gripR: PISTOL_R, gripL: PISTOL_L, poseR: 'trigger', poseL: 'cup',
     dmg: 34, rpm: 380, auto: false, mag: 9, reserve: 72, pellets: 1, spread: 0.012, adsSpread: 0.002, range: 90, recoil: 1, kick: 0.035, zoom: 1.25,
     reloadT: 1.5, reloadEmptyT: 1.8, equipT: 0.5, sound: 'pistol', ammoName: '.45 ACP', shell: 'shells', moveSpread: 0.02,
@@ -74,7 +74,7 @@ export const WEAPONS = {
 
   revolver: {
     name: 'Signora .357', desc: 'Nickel six-shooter. Heavy hitter, slow but stylish reload.', slot: 0, price: 1400,
-    hip: [0.11, -0.125, -0.42, 0, 0, 0], ads: [0, -0.041, -0.4, 0, 0, 0], sprint: [0.08, -0.24, -0.34, -0.7, 0.55, 0.35],
+    hip: [0.11, -0.14, -0.46, 0, 0, 0], ads: [0, -0.041, -0.4, 0, 0, 0], sprint: [0.08, -0.24, -0.34, -0.7, 0.55, 0.35],
     gripR: [0.03, -0.058, 0.084, -0.35, 0.3, -PI / 2], gripL: [-0.036, -0.08, 0.068, -0.3, -0.5, PI / 2 + 0.15], poseR: 'trigger', poseL: 'cup',
     dmg: 70, rpm: 150, auto: false, mag: 6, reserve: 36, pellets: 1, spread: 0.01, adsSpread: 0.0012, range: 110, recoil: 2.2, kick: 0.07, zoom: 1.3,
     reloadT: 2.6, equipT: 0.9, sound: 'revolver', ammoName: '.357', moveSpread: 0.02,

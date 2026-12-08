@@ -63,6 +63,12 @@
 #prompt .key { border: 2px solid #fff; border-radius: 4px; padding: 0 7px; font: 700 14px 'Oswald', sans-serif; }
 #subs { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); max-width: min(900px, 80vw); text-align: center; font: 600 21px 'Barlow', sans-serif; color: #fff; opacity: 0; transition: opacity .25s; }
 #subs.on { opacity: 1; }
+#subskip { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; font: 600 13px 'Barlow', sans-serif; letter-spacing: .04em; color: rgba(255,255,255,.75); background: rgba(10,8,6,.4); padding: 4px 12px; border-radius: 3px; opacity: 0; transition: opacity .25s; pointer-events: none; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+#subskip.on { opacity: 1; pointer-events: auto; }
+#subskip .key { border: 1.5px solid rgba(255,255,255,.8); border-radius: 3px; padding: 0 6px; font: 700 11px 'Oswald', sans-serif; letter-spacing: .08em; color: #fff; }
+#subskip .sep { width: 1px; height: 12px; background: rgba(255,255,255,.3); margin: 0 2px; }
+#subskip .hold { width: 34px; height: 4px; background: rgba(255,255,255,.22); overflow: hidden; }
+#subskip .hold i { display: block; width: 100%; height: 100%; background: var(--gold); transform: scaleX(0); transform-origin: left; }
 #subs .who { color: var(--gold2); font-family: 'Oswald', sans-serif; letter-spacing: .08em; margin-right: 8px; text-transform: uppercase; }
 #toasts { position: absolute; right: 30px; top: 150px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .toast { font: 600 16px 'Barlow', sans-serif; color: #fff; padding: 6px 14px; background: linear-gradient(90deg, transparent, rgba(10,8,6,.6)); border-right: 3px solid var(--gold); animation: toastIn .35s ease-out; transition: opacity .5s, transform .5s; }

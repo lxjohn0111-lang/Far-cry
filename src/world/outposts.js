@@ -244,7 +244,7 @@ const LAYOUTS = {
     for (let i = 0; i < 4; i++) {
       const gx = L.x - 30 + i * 14, gz = L.z - 26, gy = W.hm.heightAt(gx, gz);
       W.B(gx, gz).cylAt(0.4, 6, 6, 16, gx, gy + 2.8, gz, { layer: 'stucco', color: 0xb0a090, uvScale: 2 });
-      W.col.box(gx, gy + 2, gz, 7, 4, 7, 0, 'stone', { cover: true });
+      W.col.cone(gx, gy - 0.2, gz, 6, 0.4, 6, 5, 'stone', { cover: true });
     }
     // conveyor
     const cy = W.hm.heightAt(L.x, L.z);
@@ -314,7 +314,7 @@ const LAYOUTS = {
       const cx = L.x + a[0] * 1.08, cz = L.z + a[1] * 1.08;
       const by = W.hm.heightAt(cx, cz);
       W.B(cx, cz).cylAt(6, 6.8, 9, 6, cx, by + 3, cz, { layer: 'stoneblock', color: 0xe0d2b4, uvScale: 3 }, 0, Math.PI / 4, 0);
-      W.col.box(cx, by + 3, cz, 10, 9, 10, Math.PI / 4, 'stone', { building: true });
+      W.col.hex(cx, by + 3, cz, 6.5, 9, Math.PI / 4, 'stone', { building: true });
       // cannon on the bastion
       W.B(cx, cz).cylAt(0.25, 0.35, 2.6, 10, cx + a[0] * 0.08, by + 8, cz + a[1] * 0.08, { layer: 'metal', color: 0x222222, metal: 0.7 }, Math.PI / 2, Math.atan2(a[0], a[1]), 0);
     }

@@ -39,7 +39,8 @@ const S = {
     },
     beginTalk(R) {
       this.total = 0; G.ui.clearSubs();
-      for (const [who, txt, d] of lines) { const dur = d ?? Math.max(2.2, txt.length * 0.055); G.ui.say(who, txt, dur); this.total += dur; }
+      this.tag = { talk: true }; // unique group: the player can skip line by line or all at once
+      for (const [who, txt, d] of lines) { const dur = d ?? Math.max(2.2, txt.length * 0.055); G.ui.say(who, txt, dur, this.tag); this.total += dur; }
       if (opts.cine !== false && this.npc) { G.cine = { look: this.npc }; G.ui.cinematic(true); }
       this.t = 0;
     },
@@ -49,11 +50,12 @@ const S = {
       this.t += dt;
       // speaking gestures
       if (this.npc && Math.floor(this.t / 2.4) !== this._g) { this._g = Math.floor(this.t / 2.4); this.npc.char.play(Math.random() < 0.6 ? 'agree' : 'shake'); }
-      return this.t >= this.total + 0.2;
+      // done once every line has been shown or skipped (fallback: generous timeout)
+      return (this.t > 0.15 && !G.ui.groupActive(this.tag)) || this.t >= this.total * 1.5 + 6;
     },
     end() { if (G.cine) { G.cine = null; G.ui.cinematic(false); } if (this.npc) this.npc.char.play('idle'); if (this.it) this.it.enabled = false; } }),
   // radio / phone chatter while playing (no freeze)
-  say: (lines) => ({ instant: true, start() { for (const [who, txt, d] of lines) G.ui.say(who, txt, d); } }),
+  say: (lines) => ({ instant: true, start() { const tag = { say: true }; for (const [who, txt, d] of lines) G.ui.say(who, txt, d, tag); } }),
   run: (fn) => ({ instant: true, start(R) { fn(R); } }),
   wait: (sec, text) => ({ text, start() { this.t = 0; }, update(R, dt) { return (this.t += dt) >= sec; } }),
   // knock out a group of NPC keys (or all NPCs flagged with a group tag)

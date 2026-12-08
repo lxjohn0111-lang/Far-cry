@@ -8,7 +8,7 @@ const BIND = {
   tag: ['KeyQ'], special: ['KeyX'], map: ['KeyM'], missions: ['Tab', 'KeyJ'], holster: ['KeyT'],
   camera: ['KeyV'], handbrake: ['Space'], horn: ['KeyB'], inspect: ['KeyI'],
   slot1: ['Digit1'], slot2: ['Digit2'], slot3: ['Digit3'], slot4: ['Digit4'],
-  pause: ['Escape', 'KeyP'],
+  pause: ['Escape', 'KeyP'], skip: ['Enter', 'NumpadEnter', 'Backspace'],
 };
 
 export class Input {

@@ -35,6 +35,7 @@ export function blendPose(a, b, t, out = {}) {
   for (const f of FINGERS) { out[f] = out[f] || [0, 0, 0]; for (let k = 0; k < 3; k++) out[f][k] = lerp(a[f][k], b[f][k], t); }
   out.t = out.t || [0, 0, 0, 0, 0]; for (let k = 0; k < 5; k++) out.t[k] = lerp(a.t[k], b.t[k], t);
   out.s = lerp(a.s, b.s, t);
+  out.si = lerp(a.si || 0, b.si || 0, t);
   return out;
 }
 export function copyPose(a, out = {}) { return blendPose(a, a, 0, out); }
@@ -113,7 +114,7 @@ class Hand {
     const spread = { i: 0.12, m: 0.0, r: -0.08, p: -0.2 };
     for (const f of FINGERS) {
       const J = this.fingers[f], c = p[f];
-      J[0].rotation.set(-c[0], s * spread[f] * p.s, 0);
+      J[0].rotation.set(-c[0], s * (spread[f] * p.s + (f === 'i' ? p.si || 0 : 0)), 0);
       J[1].rotation.set(-c[1], 0, 0);
       J[2].rotation.set(-c[2], 0, 0);
     }
@@ -121,7 +122,262 @@ class Hand {
     this.thumb[0].rotation.set(t[0], s * t[1], s * t[2], 'YXZ');
     this.thumb[1].rotation.set(-t[3], 0, 0);
     this.thumb[2].rotation.set(-t[4], 0, 0);
+    this.sync();
   }
+
+  // Swap the primitive hand for the skinned model. Returns false (and keeps the
+  // procedural hand) if the file is not what we expect.
+  useModel(gltf) {
+    let mesh = null;
+    gltf.scene.traverse(o => { if (o.isSkinnedMesh && !mesh) mesh = o; });
+    if (!mesh) return false;
+    const B = {}; for (const b of mesh.skeleton.bones) B[b.name] = b;
+    const need = ['wrist', 'thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'];
+    for (const f of FINGERS) for (const j of ['metacarpal', 'phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip']) need.push(XRF[f] + '-' + j);
+    for (const n of need) if (!B[n]) return false;
+    const arm = B.wrist.parent;
+    for (const n of need) if (B[n].parent !== arm) return false; // joints are expected flat under the armature
+    gltf.scene.updateMatrixWorld(true);
+    const s = this.side;
+    // armature space -> hand space: wrist at the origin, then nudged so the
+    // knuckle line sits where the grip poses were tuned
+    const toHand = new THREE.Matrix4().makeTranslation(-0.006 * s, 0.004, -0.006).multiply(B.wrist.matrix.clone().invert());
+    const toArm = toHand.clone().invert();
+    const qToArm = new THREE.Quaternion().setFromRotationMatrix(toArm);
+    const qToHand = qToArm.clone().invert();
+    const restP = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrix).applyMatrix4(toHand);
+    const restQ = (b) => new THREE.Quaternion().setFromRotationMatrix(b.matrix).premultiply(qToHand);
+    const chain = (names) => {
+      const bones = names.map(n => B[n]), P = bones.map(restP);
+      return { bones, p0: P[0], L: [P[0].distanceTo(P[1]), P[1].distanceTo(P[2]), P[2].distanceTo(P[3])] };
+    };
+    const X = { toArm, qToArm, f: {}, thumb: chain(['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip']) };
+    for (const f of FINGERS) X.f[f] = chain(['phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip'].map(j => XRF[f] + '-' + j));
+
+    // ---- skin attributes from the rest pose (hand space)
+    const g = mesh.geometry, pos = g.attributes.position, nor = g.attributes.normal;
+    const ji = g.attributes.skinIndex, jw = g.attributes.skinWeight;
+    const n = pos.count, aRest = new Float32Array(n * 3), aSkin = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const qH = new THREE.Quaternion().setFromRotationMatrix(toHand);
+    const creaseJ = [], tipJ = [];
+    for (const f of FINGERS) { for (const j of ['phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal']) creaseJ.push(restP(B[XRF[f] + '-' + j])); tipJ.push(restP(B[XRF[f] + '-tip'])); }
+    creaseJ.push(restP(B['thumb-phalanx-proximal']), restP(B['thumb-phalanx-distal'])); tipJ.push(restP(B['thumb-tip']));
+    const cBack = new THREE.Color(0xa86f4f), cPalm = new THREE.Color(0xcf977c), cKnuckle = new THREE.Color(0x92553f), cTip = new THREE.Color(0xc27e68), c = new THREE.Color();
+    const v = new THREE.Vector3(), nn = new THREE.Vector3();
+    for (let k = 0; k < n; k++) {
+      v.fromBufferAttribute(pos, k).applyMatrix4(toHand); nn.fromBufferAttribute(nor, k).applyQuaternion(qH);
+      aRest[k * 3] = v.x; aRest[k * 3 + 1] = v.y; aRest[k * 3 + 2] = v.z;
+      const back = THREE.MathUtils.smoothstep(nn.y, 0.05, 0.6), palm = THREE.MathUtils.smoothstep(-nn.y, 0.05, 0.6);
+      let kn = 0; for (const J of creaseJ) kn = Math.max(kn, Math.exp(-(v.distanceToSquared(J)) / (0.0085 * 0.0085)));
+      let tp = 0; for (const J of tipJ) tp = Math.max(tp, Math.exp(-(v.distanceToSquared(J)) / (0.011 * 0.011)));
+      aSkin[k * 3] = kn * (0.35 + back * 0.65); aSkin[k * 3 + 1] = back; aSkin[k * 3 + 2] = palm;
+      c.copy(cBack).lerp(cPalm, palm * 0.85).lerp(cKnuckle, kn * back * 0.55).lerp(cTip, tp * 0.6);
+      col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+    }
+    g.setAttribute('aRest', new THREE.BufferAttribute(aRest, 3));
+    g.setAttribute('aSkin', new THREE.BufferAttribute(aSkin, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    mesh.material = handSkinMaterial();
+    mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
+
+    // ---- forearm follower: the skin behind the wrist crease turns with the forearm,
+    // so the cut end of the mesh stays inside the shirt cuff however far the wrist bends
+    const sk = mesh.skeleton, wIdx = sk.bones.indexOf(B.wrist);
+    const fb = new THREE.Bone(); fb.name = 'forearm-follow'; arm.add(fb);
+    B.wrist.matrix.decompose(fb.position, fb.quaternion, fb.scale);
+    const bonesN = sk.bones.concat([fb]), invN = sk.boneInverses.map(m => m.clone()).concat([sk.boneInverses[wIdx].clone()]);
+    const fIdx = bonesN.length - 1, pivot = restP(B.wrist);
+    for (let k = 0; k < n; k++) {
+      const wf = THREE.MathUtils.smoothstep(aRest[k * 3 + 2], pivot.z - 0.004, pivot.z + 0.02);
+      if (wf <= 0) continue;
+      let slot = 0, mw = 2; for (let a = 0; a < 4; a++) { const w = jw.getComponent(k, a); if (w < mw) { mw = w; slot = a; } }
+      let sum = 0; for (let a = 0; a < 4; a++) if (a !== slot) sum += jw.getComponent(k, a);
+      for (let a = 0; a < 4; a++) if (a !== slot) jw.setComponent(k, a, sum > 0 ? jw.getComponent(k, a) / sum * (1 - wf) : 0);
+      ji.setComponent(k, slot, fIdx); jw.setComponent(k, slot, sum > 0 ? wf : 1);
+    }
+    ji.needsUpdate = true; jw.needsUpdate = true;
+    mesh.bind(new THREE.Skeleton(bonesN, invN), mesh.bindMatrix);
+    X.fb = fb; X.pivot = pivot; X.toHand = toHand; X.wristRest = B.wrist.matrix.clone();
+
+    // ---- fingernails: fitted to the rest surface of each distal phalanx
+    const boneIndex = new Map(mesh.skeleton.bones.map((b, i) => [b, i]));
+    const nailMat = NAIL_MAT();
+    const fitNail = (distal, tip) => {
+      const di = boneIndex.get(distal), ti = boneIndex.get(tip);
+      const pD = restP(distal), qD = restQ(distal), qDi = qD.clone().invert();
+      const pts = [];
+      for (let k = 0; k < n; k++) {
+        let w = 0; for (let a = 0; a < 4; a++) { const id = ji.getComponent(k, a); if (id === di || id === ti) w += jw.getComponent(k, a); }
+        if (w < 0.5) continue;
+        pts.push(new THREE.Vector3(aRest[k * 3], aRest[k * 3 + 1], aRest[k * 3 + 2]).sub(pD).applyQuaternion(qDi));
+      }
+      if (pts.length < 8) return null;
+      const zEnd = Math.max(...pts.map(q => -q.z));
+      const len = zEnd * 0.56, zc = -(zEnd - len / 2 - 0.0012);
+      const near = pts.filter(q => Math.abs(q.z - zc) < 0.0035);
+      if (near.length < 4) return null;
+      const top = Math.max(...near.filter(q => Math.abs(q.x) < 0.003).map(q => q.y), ...near.map(q => q.y));
+      const half = Math.max(...near.filter(q => q.y > top - 0.0045).map(q => Math.abs(q.x)));
+      const wN = Math.min(0.016, half * 2 * 0.82);
+      const nail = new THREE.Mesh(nailGeometry(wN, len), nailMat);
+      // bind-pose transform (hand space) -> armature space, then relative to the bone
+      const NH = new THREE.Matrix4().compose(new THREE.Vector3(0, top + 0.0004, zc).applyQuaternion(qD).add(pD), qD, new THREE.Vector3(1, 1, 1));
+      const NA = toArm.clone().multiply(NH);
+      nail.matrixAutoUpdate = false; nail.matrix.copy(mesh.skeleton.boneInverses[di]).multiply(NA);
+      nail.frustumCulled = false;
+      distal.add(nail);
+      return nail;
+    };
+    for (const f of FINGERS) fitNail(B[XRF[f] + '-phalanx-distal'], B[XRF[f] + '-tip']);
+    fitNail(B['thumb-phalanx-distal'], B['thumb-tip']);
+
+    // ---- move the armature under our hand group and hide the primitives
+    for (const o of this.group.children) if (o.isMesh) o.visible = false;
+    for (const f of FINGERS) for (const j of this.fingers[f]) for (const o of j.children) if (o.isMesh) o.visible = false;
+    for (const j of this.thumb) for (const o of j.children) if (o.isMesh) o.visible = false;
+    arm.matrixAutoUpdate = true;
+    toHand.decompose(arm.position, arm.quaternion, arm.scale);
+    for (const o of arm.children) if (o.isMesh && o !== mesh && !o.isSkinnedMesh) o.visible = false;
+    this.group.add(arm);
+    this.xr = X; this.xrMesh = mesh; this.xrBones = B; this.xrFit = { restP, toArm, boneIndex };
+    // jewellery follows the model's ring finger
+    if (this.ringParts) this._fitRing(B['ring-finger-phalanx-proximal'], B['ring-finger-phalanx-intermediate']);
+    this.sync();
+    return true;
+  }
+  _fitRing(prox, inter) {
+    const mesh = this.xrMesh, g = mesh.geometry, ji = g.attributes.skinIndex, jw = g.attributes.skinWeight, rest = g.attributes.aRest;
+    const { restP, toArm, boneIndex } = this.xrFit;
+    const pi = boneIndex.get(prox), p0 = restP(prox), p1 = restP(inter);
+    const axis = p1.clone().sub(p0), L = axis.length(); axis.normalize();
+    const at = 0.38;
+    const c = p0.clone().addScaledVector(axis, L * at);
+    let sum = 0, cnt = 0; const v = new THREE.Vector3();
+    for (let k = 0; k < rest.count; k++) {
+      let w = 0; for (let a = 0; a < 4; a++) if (ji.getComponent(k, a) === pi) w += jw.getComponent(k, a);
+      if (w < 0.6) continue;
+      v.fromBufferAttribute(rest, k).sub(c);
+      const along = v.dot(axis); if (Math.abs(along) > 0.004) continue;
+      sum += v.addScaledVector(axis, -along).length(); cnt++;
+    }
+    const r = cnt ? sum / cnt : 0.009;
+    const qB = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), axis);
+    const RH = new THREE.Matrix4().compose(c, qB, new THREE.Vector3(1, 1, 1));
+    const base = mesh.skeleton.boneInverses[pi].clone().multiply(toArm.clone().multiply(RH));
+    const [ring, seal] = this.ringParts;
+    ring.geometry.dispose(); ring.geometry = new THREE.TorusGeometry(r + 0.0012, 0.0019, 10, 28);
+    ring.matrixAutoUpdate = false; ring.matrix.copy(base); prox.add(ring);
+    seal.matrixAutoUpdate = false; seal.matrix.copy(base).multiply(new THREE.Matrix4().makeTranslation(0, r + 0.0028, 0)); prox.add(seal);
+    ring.visible = seal.visible = true;
+  }
+  // copy the procedural pose onto the skinned model
+  sync() {
+    const X = this.xr; if (!X) return;
+    for (const f of FINGERS) { const J = this.fingers[f]; this._chain(X.f[f], J[0].quaternion, J[1].quaternion, J[2].quaternion); }
+    const T = this.thumb; this._chain(X.thumb, T[0].quaternion, T[1].quaternion, T[2].quaternion);
+  }
+  // Turn the skin behind the wrist toward the forearm (both rotations in arm space).
+  bendWrist(qHand, qFore) {
+    const X = this.xr; if (!X || !X.fb) return;
+    _qw.copy(qHand).invert().multiply(qFore);
+    _mw.makeRotationFromQuaternion(_qw);
+    _pp.copy(X.pivot).applyQuaternion(_qw);
+    _mw.setPosition(X.pivot.x - _pp.x, X.pivot.y - _pp.y, X.pivot.z - _pp.z);
+    _mw2.multiplyMatrices(X.toArm, _mw).multiply(X.toHand).multiply(X.wristRest);
+    _mw2.decompose(X.fb.position, X.fb.quaternion, X.fb.scale);
+  }
+  _chain(C, q0, q1, q2) {
+    _qa.copy(q0); _qb.multiplyQuaternions(_qa, q1); _qc.multiplyQuaternions(_qb, q2);
+    const b = C.bones;
+    _pp.copy(C.p0);
+    this._set(b[0], _pp, _qa); _pp.add(_dd.set(0, 0, -C.L[0]).applyQuaternion(_qa));
+    this._set(b[1], _pp, _qb); _pp.add(_dd.set(0, 0, -C.L[1]).applyQuaternion(_qb));
+    this._set(b[2], _pp, _qc); _pp.add(_dd.set(0, 0, -C.L[2]).applyQuaternion(_qc));
+    this._set(b[3], _pp, _qc);
+  }
+  _set(bone, pH, qH) {
+    bone.position.copy(pH).applyMatrix4(this.xr.toArm);
+    bone.quaternion.multiplyQuaternions(this.xr.qToArm, qH);
+  }
+}
+
+// ---- sculpted skinned hand ---------------------------------------------------------
+// A real hand mesh (25-joint skinned model) is driven by the procedural joints
+// above: each phalanx takes the orientation of its procedural twin, positions
+// are chained with the model's own bone lengths. Same axis convention on both
+// sides (-Z along the bone, +Y = back of the hand / nail side), so the finger
+// pose library carries over unchanged.
+const XRF = { i: 'index-finger', m: 'middle-finger', r: 'ring-finger', p: 'pinky-finger' };
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qw = new THREE.Quaternion();
+const _mw = new THREE.Matrix4(), _mw2 = new THREE.Matrix4();
+const _pp = new THREE.Vector3(), _dd = new THREE.Vector3();
+
+// Skin: tone variation baked per vertex (palm lighter, knuckles and fingertips
+// warmer), plus procedural pores, knuckle creases and faint veins in the shader,
+// all keyed to the rest pose so the detail sticks to the skin as fingers bend.
+const NOISE_GLSL = `
+float hh3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hh3(i), hh3(i + vec3(1,0,0)), f.x), mix(hh3(i + vec3(0,1,0)), hh3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hh3(i + vec3(0,0,1)), hh3(i + vec3(1,0,1)), f.x), mix(hh3(i + vec3(0,1,1)), hh3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+vec3 skinPerturb(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float fd) {
+  vec3 sx = normalize(dFdx(surf_pos)), sy = normalize(dFdy(surf_pos)), n = surf_norm;
+  vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1) * fd;
+  vec3 g = sign(det) * (dHdxy.x * r1 + dHdxy.y * r2);
+  return normalize(abs(det) * surf_norm - g);
+}`;
+function handSkinMaterial() {
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.56, metalness: 0, sheen: 0.32, sheenColor: new THREE.Color(0xd8735a), sheenRoughness: 0.45, clearcoat: 0.06, clearcoatRoughness: 0.5 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aRest; attribute vec3 aSkin;\nvarying vec3 vRest; varying vec3 vSkin;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = aRest; vSkin = aSkin;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying vec3 vSkin;\nfloat gSkinH = 0.0;\n' + NOISE_GLSL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 P = vRest * 1000.0; // millimetres, rest pose
+  float mott = vn3(P * 0.09) * 0.6 + vn3(P * 0.31) * 0.4;
+  diffuseColor.rgb *= 0.9 + 0.16 * mott;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 0.92, 0.9), vn3(P * 0.05 + 7.0) * 0.35);
+  // veins on the back of the hand
+  float back = vSkin.y * smoothstep(-75.0, -55.0, P.z) * (1.0 - smoothstep(-8.0, 6.0, P.z)) * (1.0 - vSkin.x);
+  float rv = 1.0 - abs(vn3(vec3(P.x * 0.11 + vn3(P * 0.04) * 1.5, P.y * 0.05, P.z * 0.022)) * 2.0 - 1.0);
+  float vein = smoothstep(0.93, 0.995, rv) * back;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 0.9, 1.0), vein * 0.35);
+  // height: pores + creases over the knuckles + raised veins
+  float pores = vn3(P * 0.55) * 0.55 + vn3(P * 1.1 + 3.0) * 0.45;
+  float crease = sin(P.z * 2.1 + vn3(P * 0.2) * 4.0) * 0.5 + 0.5;
+  gSkinH = pores * 0.4 * (1.0 - vSkin.x * 0.5) - pow(crease, 3.0) * vSkin.x * 1.3 + vein * 1.2;
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * (0.88 + 0.24 * vn3(vRest * 400.0)) + vSkin.x * 0.08 - vSkin.z * 0.06, 0.3, 0.9);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = skinPerturb(-vViewPosition, normal, vec2(dFdx(gSkinH), dFdy(gSkinH)) * (0.09 / max(0.03, length(fwidth(vRest * 1000.0)))), faceDirection);');
+  };
+  m.customProgramCacheKey = () => 'hand-skin-v1';
+  return m;
+}
+const NAIL_MAT = () => new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.18, sheen: 0.2, sheenColor: new THREE.Color(0xffd0c0) });
+
+function nailGeometry(w, l) {
+  const g = new THREE.PlaneGeometry(w, l, 10, 10); g.rotateX(-Math.PI / 2); // in XZ, facing +Y; -Z = free edge
+  const p = g.attributes.position, col = [];
+  const cBed = new THREE.Color(0xd99a8e), cLun = new THREE.Color(0xecc8bc), cEdge = new THREE.Color(0xf4e8dc);
+  for (let k = 0; k < p.count; k++) {
+    let x = p.getX(k), z = p.getZ(k);
+    const u = x / (w / 2), t = -z / (l / 2); // t = +1 at the free edge
+    // rounded cuticle end, squarer free edge
+    if (t < -0.45) x *= Math.sqrt(Math.max(0, 1 - ((-t - 0.45) / 0.55) ** 2 * 0.75));
+    if (t > 0.75) x *= Math.sqrt(Math.max(0, 1 - ((t - 0.75) / 0.25) ** 2 * 0.35));
+    const y = -(u * u) * w * 0.22 - (t * t) * l * 0.05;
+    p.setXYZ(k, x, y, z);
+    const c = t > 0.72 ? cEdge : t < -0.55 ? cLun : cBed;
+    const c2 = cBed.clone().lerp(c, t > 0.72 ? Math.min(1, (t - 0.72) / 0.1) : t < -0.55 ? Math.min(1, (-t - 0.55) / 0.15) : 0);
+    col.push(c2.r, c2.g, c2.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 // ---- arm -------------------------------------------------------------------------
@@ -146,6 +402,7 @@ export class Arm {
     this.a = 0.32; this.b = 0.3;
     this.shoulder = new THREE.Vector3(side * 0.19, -0.3, 0.02);
     this.pole = new THREE.Vector3(side * 0.75, -1, 0.15).normalize();
+    this.poleFollow = 0.45;
     this.group = new THREE.Group();
     this.upper = new THREE.Group(); this.group.add(this.upper);
     const um = new THREE.Mesh(sleeveGeo(0.062, 0.056, this.a + 0.04, 1.4), M.jacket); um.position.z = 0.02; this.upper.add(um);
@@ -203,6 +460,11 @@ export class Arm {
     // pole hint: blend the default with the hand's back direction for natural elbow flare
     const pole = _v2.copy(this.pole);
     pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+    // lean the elbow toward the line the forearm would take from the hand, so the
+    // wrist bends as little as the fixed shoulder allows
+    const hz = _v4.set(0, 0, 1).applyQuaternion(wq);
+    hz.addScaledVector(dir, -hz.dot(dir));
+    if (hz.lengthSq() > 1e-6) pole.addScaledVector(hz.normalize(), this.poleFollow).normalize();
     const x = (a * a - b * b + Dc * Dc) / (2 * Dc);
     const h = Math.sqrt(Math.max(0, a * a - x * x));
     const E = this.elbow.copy(S).addScaledVector(dir, x).addScaledVector(pole, h);
@@ -212,6 +474,7 @@ export class Arm {
     this._orient(this.fore, E, T, handUp);
     this.hand.group.position.copy(wp);
     this.hand.group.quaternion.copy(wq);
+    this.hand.bendWrist(wq, this.fore.quaternion);
     // if the target is out of reach, the hand still sits at wp; pull the forearm toward it
     if (D > a + b) this.fore.position.addScaledVector(dir, Math.min(0.05, D - (a + b)));
   }
@@ -234,5 +497,6 @@ export function makeArms() {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0105, 0.0025, 8, 18), M.gold);
   ring.position.set(0, 0, -0.018); R.hand.fingers.r[0].add(ring);
   const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.003, 12), M.gold); seal.position.set(0, 0.0125, -0.018); R.hand.fingers.r[0].add(seal);
+  R.hand.ringParts = [ring, seal];
   return { R, L };
 }

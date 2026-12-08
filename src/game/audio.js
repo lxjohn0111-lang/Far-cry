@@ -136,6 +136,12 @@ export class Audio {
   step(surface, vol = 0.5) { this.play('step', { vol, surface, player: true }); }
 
   // ---------------------------------------------------------------- dialogue voices
+  // cut the current line short (dialogue skipped)
+  stopVoice() {
+    if (!this._vOut || !this.ctx) return;
+    try { this._vOut.gain.cancelScheduledValues(this.ctx.currentTime); this._vOut.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015); } catch (e) { /* ignore */ }
+    this._vOut = null;
+  }
   voice(who, text) {
     if (!this.ready || !who || !text) return;
     const ctx = this.ctx, t0 = ctx.currentTime + 0.02;
@@ -143,7 +149,8 @@ export class Audio {
     const base = female ? 205 : /Sal|Don|Marchetti|Enzo/i.test(who) ? 105 : 125;
     const R = mulberry32([...who].reduce((a, c) => a + c.charCodeAt(0), 0) * 13 + text.length);
     const words = Math.min(14, Math.ceil(text.split(/\s+/).length * 0.8));
-    const out = ctx.createGain(); out.gain.value = 0.22; out.connect(this.voiceBus);
+    this.stopVoice();
+    const out = ctx.createGain(); out.gain.value = 0.22; out.connect(this.voiceBus); this._vOut = out;
     const VOW = [[800, 1200], [400, 2000], [300, 2300], [450, 800], [350, 700], [600, 1000]];
     let t = t0;
     for (let w = 0; w < words; w++) {

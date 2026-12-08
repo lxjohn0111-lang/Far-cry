@@ -254,14 +254,38 @@ export function hangar(W, x, z, ry, w = 26, d = 30) {
   const y = W.hm.heightAt(x, z) - 0.2;
   const B = W.B(x, z); const f = frame(x, y, z, ry);
   const r = w / 2;
-  const g = new THREE.CylinderGeometry(r, r, d, 20, 1, true, -Math.PI / 2, Math.PI);
-  B.geometry(g, f.m(0, 0, 0, 0, Math.PI / 2, 0).multiply(new THREE.Matrix4().makeRotationX(0)), { layer: 'metal', color: 0x9aa4a8, metal: 0.4, uvRepeat: [10, 8] });
+  // Half-cylinder shell. Rotating the cylinder -90° about X puts its +z half
+  // above ground (+90° buried it, leaving only the back wall and invisible walls).
+  const g = new THREE.CylinderGeometry(r, r, d, 24, 1, true, -Math.PI / 2, Math.PI);
+  B.geometry(g, f.m(0, 0, 0, 0, -Math.PI / 2, 0), { layer: 'metal', color: 0xc4ccd0, metal: 0.2, uvRepeat: [12, 8] });
   g.dispose();
+  // inner skin (the prop material is single-sided): same shell, wound inwards
+  const gi = new THREE.CylinderGeometry(r - 0.12, r - 0.12, d - 0.05, 24, 1, true, -Math.PI / 2, Math.PI);
+  const ix = gi.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
+  const nn = gi.attributes.normal.array; for (let i = 0; i < nn.length; i++) nn[i] = -nn[i];
+  B.geometry(gi, f.m(0, 0, 0, 0, -Math.PI / 2, 0), { layer: 'metal', color: 0x9aa2a6, metal: 0.15, uvRepeat: [12, 8] });
+  gi.dispose();
+  // ribs along the shell
+  for (let k = 0; k <= 5; k++) {
+    const rib = new THREE.TorusGeometry(r + 0.04, 0.09, 4, 24, Math.PI);
+    B.geometry(rib, f.m(0, 0, -d / 2 + 0.3 + k * (d - 0.6) / 5), { layer: 'metal', color: 0x7a8488, metal: 0.5 });
+    rib.dispose();
+  }
   // back wall
   B.cylAt(r, r, 0.3, 20, ...f.p(0, 0, -d / 2), { layer: 'metal', color: 0x8a9498, metal: 0.3 }, Math.PI / 2, ry, 0);
-  W.col.box(...f.p(0, r / 2, -d / 2), w, r, 0.6, ry, 'metal', { building: true });
-  for (const s of [-1, 1]) W.col.box(...f.p(s * (r - 1.5), r * 0.4, 0), 3, r * 0.8, d, ry, 'metal', { building: true });
-  W.col.box(...f.p(0, r - 1, 0), w - 6, 2.5, d, ry, 'metal', { noNav: true });
+  // Collision follows the half-cylinder shell in horizontal bands, so the
+  // inside is walkable right up to the curved wall and the back wall is a half disc.
+  const NB = 9;
+  for (let i = 0; i < NB; i++) {
+    const y0 = r * i / NB, y1 = r * (i + 1) / NB, ym = (y0 + y1) / 2;
+    const xo = Math.sqrt(r * r - y0 * y0) + 0.15, xi = i === NB - 1 ? 0 : Math.max(0, Math.sqrt(r * r - y1 * y1) - 0.15);
+    const top = i === NB - 1;
+    // the stepped bands above head height are not standable: nobody floats over the curved roof
+    const data = { building: true, noNav: i > 1, noStand: i > 0 };
+    if (top || xi < 0.5) W.col.box(...f.p(0, ym, 0), xo * 2, y1 - y0, d, ry, 'metal', data);
+    else for (const s of [-1, 1]) W.col.box(...f.p(s * (xi + xo) / 2, ym, 0), xo - xi, y1 - y0, d, ry, 'metal', data);
+    W.col.box(...f.p(0, ym, -d / 2), Math.sqrt(r * r - ym * ym) * 2, y1 - y0, 0.5, ry, 'metal', { building: true });
+  }
 }
 
 export function lighthouse(W, x, z) {
@@ -276,7 +300,7 @@ export function lighthouse(W, x, z) {
   B.cylAt(1.4, 1.4, 2.4, 12, x, y + H + 1.6, z, { layer: 'glass', color: 0xffffff, emissive: 1.5 });
   B.cylAt(0.1, 1.7, 1.4, 12, x, y + H + 3.5, z, { layer: 'metal', color: 0x2a2a2a, metal: 0.6 });
   B.boxAt(3, 3.5, 4, x + 4, y + 1.75, z, 0, { layer: 'stucco', color: 0xf6f1e6 });
-  W.col.box(x, y + H / 2, z, 5.6, H, 5.6, 0, 'stone', { building: true });
+  W.col.cone(x, y, z, 3.15, 1.5, H, 6, 'stone', { building: true });
   W.col.box(x + 4, y + 1.75, z, 3, 3.5, 4, 0, 'stone', { building: true });
   W.lamps.push({ x, y: y + H + 1.6, z, color: 0xfff2c0, r: 40, beacon: true });
   W.landmarks.push({ x, y: y + H + 2, z, name: 'lighthouse' });
@@ -321,7 +345,8 @@ export function chimney(W, x, z, h = 24) {
   B.cylAt(1.2, 1.9, h, 14, x, y + h / 2, z, { layer: 'stoneblock', color: 0xc06a48, uvScale: 2 });
   B.cylAt(1.5, 1.4, 1.2, 14, x, y + h, z, { layer: 'stoneblock', color: 0x9a4a32 });
   B.boxAt(4.6, 3, 4.6, x, y + 1.5, z, 0, { layer: 'stoneblock', color: 0xb05a3a, uvScale: 2 });
-  W.col.box(x, y + h / 2, z, 4, h, 4, 0, 'stone', { building: true });
+  W.col.box(x, y + 1.5, z, 4.6, 3, 4.6, 0, 'stone', { building: true });
+  W.col.cone(x, y + 3, z, 1.8, 1.25, h - 3, 3, 'stone', { building: true, noNav: true });
   W.chimneys.push({ x, y: y + h + 0.5, z });
 }
 
@@ -333,7 +358,8 @@ export function controlTower(W, x, z, ry) {
   B.box(7.6, 0.4, 7.6, f.m(0, 15.2, 0), { layer: 'concrete', color: 0xdddddd });
   B.box(7.4, 0.4, 7.4, f.m(0, 11.9, 0), { layer: 'concrete', color: 0xdddddd });
   B.cylAt(0.08, 0.08, 4, 6, ...f.p(2, 17.2, 2), { layer: 'metal', color: 0xdddddd });
-  W.col.box(x, y + 7.5, z, 6.4, 15, 6.4, ry, 'stone', { building: true });
+  W.col.box(x, y + 6, z, 5, 12, 5, ry, 'stone', { building: true });
+  W.col.box(x, y + 13.55, z, 7.6, 3.7, 7.6, ry, 'stone', { building: true, noNav: true });
   W.radars.push({ x: f.p(0, 16, 0)[0], y: y + 16, z: f.p(0, 16, 0)[2] });
 }
 
@@ -343,5 +369,5 @@ export function fuelTank(W, x, z, r = 4, h = 6) {
   B.cylAt(r, r, h, 20, x, y + h / 2, z, { layer: 'metal', color: 0xdcdcd4, metal: 0.35, uvScale: 3 });
   B.cylAt(r * 0.2, r, 1, 20, x, y + h + 0.5, z, { layer: 'metal', color: 0xc8c8c0, metal: 0.35 });
   for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; B.boxAt(0.12, h, 0.12, x + Math.cos(a) * (r + 0.05), y + h / 2, z + Math.sin(a) * (r + 0.05), -a, { layer: 'metal', color: 0x888888 }); }
-  W.col.box(x, y + h / 2, z, r * 1.8, h, r * 1.8, 0, 'metal', { building: true });
+  W.col.cyl(x, y + h / 2, z, r + 0.05, h, 'metal', { building: true });
 }

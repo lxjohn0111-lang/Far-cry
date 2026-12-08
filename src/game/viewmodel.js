@@ -7,8 +7,20 @@ import * as THREE from 'three';
 import { G } from '../core/ctx.js';
 import { clamp, lerp, damp, easeInOut, easeOutCubic, easeOutBack, easeInCubic } from '../core/math.js';
 import { makeArms, FINGER_POSES as FP, blendPose, copyPose } from './arms.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadModel } from '../core/models.js';
 import { buildGun, gunMaterials, buildPetardo, buildDart, buildShellPair, buildSpeedloader } from './gunmodels.js';
 import { WEAPONS, ph, bell, jitter } from './gundefs.js';
+
+// Trigger squeeze: the weapon's fitted grip with the index finger drawn back.
+function pullPose(def) {
+  if (!def.fitR) return FP.triggerPull;
+  if (!def._pull || def._pullSrc !== def.fitR) {
+    const p = copyPose(def.fitR); p.i = [p.i[0] + 0.18, p.i[1] + 0.3, p.i[2] + 0.12];
+    def._pull = p; def._pullSrc = def.fitR;
+  }
+  return def._pull;
+}
 
 const PI = Math.PI;
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -234,6 +246,16 @@ export class ViewModel {
     this.muzzleWorld = new THREE.Vector3();
     this.visible = true;
     this.flung = null;
+  }
+
+  // Sculpted skinned hands (the procedural hands stay as a fallback and as the pose rig).
+  async loadHands() {
+    try {
+      const loader = new GLTFLoader();
+      const [r, l] = await Promise.all([loadModel(loader, 'assets/models/hand_right.glb'), loadModel(loader, 'assets/models/hand_left.glb')]);
+      const okR = this.armR.hand.useModel(r), okL = this.armL.hand.useModel(l);
+      if (!okR || !okL) console.warn('hand model: unexpected rig, keeping procedural hands for', !okR ? 'right' : '', !okL ? 'left' : '');
+    } catch (e) { console.warn('hand models unavailable, keeping procedural hands', e); }
   }
 
   _makeX() {
@@ -463,14 +485,14 @@ export class ViewModel {
     lW.decompose(_v, _q, _v2); this.armL.solve(_v, _q);
     this.armL.updateWatch();
     // ---- finger poses
-    const wantR = A.Rpose ? FP[A.Rpose] : (A.Rhold ? FP.relax : def ? blendPose(FP[def.poseR], FP.triggerPull, A.trig, this.tmpPose) : FP.relax);
-    const wantL = A.Lpose ? FP[A.Lpose] : def ? FP[def.poseL] : FP.relax;
+    const wantR = A.Rpose ? FP[A.Rpose] : (A.Rhold ? FP.relax : def ? blendPose(def.fitR || FP[def.poseR], pullPose(def), A.trig, this.tmpPose) : FP.relax);
+    const wantL = A.Lpose ? FP[A.Lpose] : def ? (def.fitL || FP[def.poseL]) : FP.relax;
     const kf = 1 - Math.exp(-dt * 18);
     blendPose(this.poseR, wantR, kf, this.poseR);
     blendPose(this.poseL, (this.swim > 0.5 ? FP.flat : this.ladder > 0.5 ? FP.grip : wantL), kf, this.poseL);
     this.armR.hand.apply(this.poseR);
     this.armL.hand.apply(this.poseL);
-    if (A.ringBend > 0) { const J = this.armL.hand.fingers.r; J[0].rotation.x += 0.9 * A.ringBend; J[0].rotation.y -= 0.45 * A.ringBend; J[1].rotation.x = -1.2 * A.ringBend; }
+    if (A.ringBend > 0) { const J = this.armL.hand.fingers.r; J[0].rotation.x += 0.9 * A.ringBend; J[0].rotation.y -= 0.45 * A.ringBend; J[1].rotation.x = -1.2 * A.ringBend; this.armL.hand.sync(); }
     // ---- props
     for (const k in this.props) this.props[k].visible = false;
     for (const [name, vis, space, x, y, z, rx, ry, rz] of this._propReq) {

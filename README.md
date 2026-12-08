@@ -58,6 +58,11 @@ you leave it (Esc, M or TAB).
 | E | Interact / drive | 1–4, wheel | Weapons |
 | M | Map | TAB | Jobs |
 | V (car) | Camera | B / R (car) | Horn / radio |
+| Enter | Next dialogue line (hold: skip the scene) | Space / E / click | Next line in cutscenes |
+
+Dialogue can always be skipped: tap to advance one line, hold for about half a
+second to skip the rest of the conversation. You can also click or tap the
+**Next line** button above the subtitles (hold it to skip the scene).
 
 ## CrazyGames SDK integration (`src/core/sdk.js`)
 

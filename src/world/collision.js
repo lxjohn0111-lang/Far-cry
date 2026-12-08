@@ -41,6 +41,26 @@ export class CollisionWorld {
     return col;
   }
   box(cx, cy, cz, sx, sy, sz, ry = 0, mat = 'concrete', data = null) { return this.add(new Collider(cx, cy, cz, sx / 2, sy / 2, sz / 2, ry, mat, data)); }
+  // Round column: four slabs at 45° steps. Their union hugs the circle within
+  // about 4% (a square box would poke out at the corners: invisible walls).
+  cyl(cx, cy, cz, r, h, mat = 'concrete', data = null) {
+    const out = [];
+    for (let k = 0; k < 4; k++) out.push(this.box(cx, cy, cz, r * 1.92, h, r * 0.8, k * Math.PI / 4, mat, data));
+    return out;
+  }
+  // Six-sided prism (three.js CylinderGeometry with 6 segments): circumradius R,
+  // first vertex in the direction of rotation ry from +z.
+  hex(cx, cy, cz, R, h, ry = 0, mat = 'concrete', data = null) {
+    for (let k = 0; k < 3; k++) this.box(cx, cy, cz, R * Math.sqrt(3), h, R, ry + k * Math.PI / 3, mat, data);
+  }
+  // Cone or tapered tower as stacked round bands. y0 = base.
+  cone(cx, y0, cz, rBottom, rTop, h, bands = 4, mat = 'concrete', data = null) {
+    for (let i = 0; i < bands; i++) {
+      const t = (i + 0.5) / bands, r = rBottom + (rTop - rBottom) * t;
+      if (r < 0.15) continue;
+      this.cyl(cx, y0 + h * (i + 0.5) / bands, cz, r, h / bands, mat, data);
+    }
+  }
 
   query(minx, minz, maxx, maxz, out = []) {
     out.length = 0;

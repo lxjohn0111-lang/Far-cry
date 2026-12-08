@@ -109,8 +109,15 @@ export function fence(W, ax, az, bx, bz, kind = 'wood') {
     const rails = kind === 'wood' ? [0.45, 1.05] : [0.3, 0.9, 1.5, 2.1];
     for (const ry2 of rails) B.beam(new THREE.Vector3(x0, y0 + ry2, z0), new THREE.Vector3(x1, y1 + ry2, z1), kind === 'wood' ? 0.08 : 0.025, { layer: kind === 'wood' ? 'wood' : 'metal', color: kind === 'wood' ? 0x9a7a52 : 0x888888, round: kind !== 'wood', metal: kind === 'wood' ? 0 : 0.6 });
   }
-  const yc = W.hm.heightAt((ax + bx) / 2, (az + bz) / 2);
-  W.col.box((ax + bx) / 2, yc + (kind === 'wood' ? 0.7 : 1.1), (az + bz) / 2, 0.15, kind === 'wood' ? 1.4 : 2.2, len, ry, kind === 'wood' ? 'wood' : 'metal', { seeThrough: true, noStand: true });
+  // one collider per span, so the fence follows the ground instead of floating
+  // above it downhill (and sinking out of reach uphill)
+  const FH = kind === 'wood' ? 1.4 : 2.2, data = { seeThrough: true, noStand: true };
+  for (let i = 0; i < n; i++) {
+    const t0 = i / n, t1 = (i + 1) / n;
+    const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+    const y0 = W.hm.heightAt(x0, z0), y1 = W.hm.heightAt(x1, z1), lo = Math.min(y0, y1), hi = Math.max(y0, y1);
+    W.col.box((x0 + x1) / 2, (lo + hi + FH) / 2, (z0 + z1) / 2, 0.15, hi + FH - lo, len / n, ry, kind === 'wood' ? 'wood' : 'metal', data);
+  }
 }
 
 export function watchtower(W, x, z, ry = 0) {
@@ -184,7 +191,8 @@ export function bench(W, x, z, ry) {
   for (let i = 0; i < 4; i++) B.box(1.8, 0.05, 0.09, f.m(0, 0.45, -0.18 + i * 0.12), { layer: 'wood', color: 0x7a4a2a });
   for (let i = 0; i < 3; i++) B.box(1.8, 0.09, 0.04, f.m(0, 0.62 + i * 0.13, -0.24, 0, -0.2), { layer: 'wood', color: 0x7a4a2a });
   for (const sx of [-0.8, 0.8]) { B.box(0.06, 0.45, 0.5, f.m(sx, 0.22, 0), { layer: 'metal', color: 0x1f2a24, metal: 0.6 }); B.box(0.06, 0.5, 0.06, f.m(sx, 0.7, -0.26), { layer: 'metal', color: 0x1f2a24, metal: 0.6 }); }
-  W.col.box(x, y + 0.4, z, 1.8, 0.8, 0.55, ry, 'wood', { noNav: false });
+  W.col.box(...f.p(0, 0.235, 0.02), 1.8, 0.47, 0.5, ry, 'wood', {});
+  W.col.box(...f.p(0, 0.7, -0.25), 1.8, 0.46, 0.1, ry, 'wood', { noStand: true });
   W.benches.push({ x, y: y + 0.45, z, ry });
 }
 
@@ -212,8 +220,8 @@ export function fountain(W, x, z) {
   B.cylAt(1.6, 1.2, 0.35, 16, x, y + 2.2, z, { layer: 'stoneblock', color: 0xf0e6d4 });
   B.cylAt(0.3, 0.4, 1.0, 10, x, y + 2.8, z, { layer: 'stoneblock', color: 0xf0e6d4 });
   B.sphereAt(0.45, x, y + 3.45, z, { layer: 'stoneblock', color: 0xe8c27a, metal: 0.6 }, 1, 1, 1, 12);
-  W.col.box(x, y + 0.35, z, 8.4, 0.7, 8.4, 0, 'stone', { cover: true });
-  W.col.box(x, y + 1.6, z, 1.4, 3.2, 1.4, 0, 'stone', {});
+  W.col.cyl(x, y + 0.35, z, 4.35, 0.7, 'stone', { cover: true });
+  W.col.cyl(x, y + 1.6, z, 0.75, 3.2, 'stone', {});
   W.fountains.push({ x, y: y + 2.5, z });
 }
 
@@ -343,7 +351,19 @@ export function boat(W, x, z, ry, color = 0x2f7fb5, size = 1) {
     B.cylAt(0.12, 0.12, 0.25, 8, ...f.p(-L * 0.18, floorY + 0.2, 0.35 * size), { layer: 'paint', color: 0xff7a1a });
   }
   W.boats.push({ x, z, ry, size });
-  W.col.box(x, 0.4, z, L, 1.0, Wd + 0.3, ry + Math.PI / 2, 'wood', { noNav: true });
+  // collision: floor and two side walls per hull section + transom, so you can
+  // step into the boat and the bow tapers like the hull does
+  const NSEG = 4, data = { noNav: true }, wall = { noNav: true, noStand: true };
+  for (let k = 0; k < NSEG; k++) {
+    const s0 = k / NSEG, s1 = (k + 1) / NSEG, sm = (s0 + s1) / 2, lx = -L / 2 + sm * L, segL = L / NSEG;
+    const b0 = H.beam(s0), b1 = H.beam(s1), kb = Math.min(H.keel(s0), H.keel(s1)), sh = H.sheer(sm);
+    W.col.box(...f.p(lx, (kb + floorY) / 2, 0), segL, floorY - kb, b0 + b1, ry, 'wood', data);
+    for (const side of [1, -1]) {
+      const dz = side * (b1 - b0), ang = Math.atan2(-dz, segL);
+      W.col.box(...f.p(lx, (floorY + sh) / 2, side * ((b0 + b1) / 2 - 0.05)), Math.hypot(segL, dz), sh - floorY, 0.12, ry + ang, 'wood', wall);
+    }
+  }
+  W.col.box(...f.p(-L / 2 + 0.06, (floorY + H.sheer(0)) / 2, 0), 0.12, H.sheer(0) - floorY, H.beam(0) * 2, ry, 'wood', wall);
 }
 
 export function pier(W, x0, z0, x1, z1, width = 4) {

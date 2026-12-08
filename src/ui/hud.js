@@ -33,6 +33,7 @@ export class HUD {
       <div id="weapon" class="sh"><div class="slots"></div><div class="wname"></div><div class="ammo"><span class="m">0</span><span class="res">/ 0</span></div><div class="gear"><span class="pet"></span></div></div>
       <div id="prompt"><span class="key">E</span><span class="t"></span></div>
       <div id="subs" class="sh"><span class="who"></span><span class="txt"></span></div>
+      <div id="subskip"><span class="key k1">SPACE</span><span class="lbl">Next line</span><span class="sep"></span><span class="hold"><i></i></span><span class="lbl">Hold to skip all</span></div>
       <div id="controls" class="sh"><b>WASD</b>Move &nbsp; <b>SHIFT</b>Sprint<br><b>MOUSE</b>Aim / Shoot &nbsp; <b>R</b>Reload<br><b>C</b>Crouch / Slide &nbsp; <b>SPACE</b>Jump / Vault<br><b>F</b>Takedown &nbsp; <b>Q</b>Tag &nbsp; <b>G</b>Petardo<br><b>H</b>Heal &nbsp; <b>E</b>Interact / Drive<br><b>1-4</b>Weapons &nbsp; <b>M</b>Map &nbsp; <b>TAB</b>Jobs</div>
       <div id="hint">Click to take control</div>
       <div id="ko"><h1>KNOCKED OUT</h1><p>The Serpent's men got the better of you this time.</p><button class="btn gold" id="ko-ad">▶ Second chance (watch ad)</button><button class="btn" id="ko-wake">Wake up at the safehouse</button></div>
@@ -43,7 +44,7 @@ export class HUD {
       oName: q('#objective .mname'), oText: q('#objective .otext'), oDist: q('#objective .odist'), toasts: q('#toasts'), banner: q('#banner'), xp: q('#xpfloat'),
       vend: q('#vendetta'), vendArc: q('#vendetta .arc'), health: q('#health'), segs: q('#health .segs'), meds: q('#health .mc'),
       wname: q('#weapon .wname'), mag: q('#weapon .m'), res: q('#weapon .res'), ammo: q('#weapon .ammo'), pet: q('#weapon .pet'), slots: q('#weapon .slots'),
-      prompt: q('#prompt'), promptT: q('#prompt .t'), subs: q('#subs'), subsWho: q('#subs .who'), subsTxt: q('#subs .txt'), hint: q('#hint'), controls: q('#controls'),
+      prompt: q('#prompt'), promptT: q('#prompt .t'), subs: q('#subs'), subsWho: q('#subs .who'), subsTxt: q('#subs .txt'), skip: q('#subskip'), skipKey: q('#subskip .k1'), skipFill: q('#subskip .hold i'), hint: q('#hint'), controls: q('#controls'),
       scope: q('#scope'), ko: q('#ko'), bars: q('#bars'), fade: q('#fade') };
     for (let i = 0; i < 5; i++) el('div', 'seg', this.$.segs, '<div class="f"></div>');
     this.segF = [...this.$.segs.querySelectorAll('.f')];
@@ -53,7 +54,12 @@ export class HUD {
     this.hitT = 0; this.hitKO = false; this.hitHead = false;
     this.dmgDirs = [];
     this.markers = new Set();
-    this.subQueue = []; this.subT = 0;
+    this.subQueue = []; this.subT = 0; this.curSub = null; this.skipHold = 0; this.skipHolding = false; this.padHold = false;
+    // the hint is also a button (mouse when the cursor is free, and touch)
+    const sk = this.$.skip;
+    sk.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.padTap = true; this.padHold = true; });
+    window.addEventListener('pointerup', () => { this.padHold = false; });
+    window.addEventListener('pointercancel', () => { this.padHold = false; });
     this.objective = null;
     this.tagPulseT = 0;
     this.lastMoney = -1;
@@ -104,10 +110,43 @@ export class HUD {
   cinematic(on) { this.$.bars.classList.toggle('on', !!on); this.root.classList.toggle('cine', !!on); }
   fade(on) { this.$.fade.classList.toggle('on', !!on); }
   setObjective(o) { this.objective = o; }
-  say(who, text, dur) {
-    this.subQueue.push({ who, text, dur: dur ?? Math.max(2.4, text.length * 0.06) });
+  // group: lines of one conversation share a tag so it can be skipped as a whole
+  say(who, text, dur, group = null) {
+    this.subQueue.push({ who, text, dur: dur ?? Math.max(2.4, text.length * 0.06), group });
   }
-  clearSubs() { this.subQueue.length = 0; this.subT = 0; this.$.subs.classList.remove('on'); }
+  clearSubs() { this.subQueue.length = 0; this.subT = 0; this.curSub = null; this.$.subs.classList.remove('on'); G.audio?.stopVoice?.(); }
+  // is any line of this conversation still showing or waiting?
+  groupActive(g) { return (this.curSub && this.subT > 0 && this.curSub.group === g) || this.subQueue.some(s => s.group === g); }
+  skipLine() {
+    if (!this.curSub) return;
+    this.subT = 0; this.curSub = null; this.$.subs.classList.remove('on');
+    G.audio?.stopVoice?.();
+  }
+  skipGroup() {
+    const g = this.curSub ? this.curSub.group : null;
+    if (g !== null) for (let i = this.subQueue.length - 1; i >= 0; i--) if (this.subQueue[i].group === g) this.subQueue.splice(i, 1);
+    this.skipLine();
+  }
+  _skipInput(dt) {
+    const I = G.input, P = G.player;
+    const active = this.curSub && this.subT > 0 && !G.inMenu && !P.dead;
+    const cine = !!G.cine;
+    this.$.skip.classList.toggle('on', !!active);
+    if (!active) { this.skipHold = 0; this.skipHolding = false; this.padTap = false; return; }
+    // in a cinematic the player can't move, so the usual keys are free to use
+    const tap = I.hit('skip') || this.padTap || (cine && (I.hit('jump') || I.hit('interact') || I.mouse.leftPressed));
+    const hold = I.down('skip') || this.padHold || (cine && (I.down('jump') || I.down('interact') || I.mouse.left));
+    this.padTap = false;
+    this.$.skipKey.textContent = cine ? (I.isTouch ? 'TAP' : 'SPACE') : (I.isTouch ? 'TAP' : 'ENTER');
+    const shown = this.curSub.dur - this.subT;
+    if (tap && shown > 0.2) { this.skipHolding = true; this.skipHold = 0; this.skipLine(); }
+    if (!hold) this.skipHolding = false;
+    if (this.skipHolding) {
+      this.skipHold += dt;
+      if (this.skipHold > 0.6) { this.skipHolding = false; this.skipHold = 0; this.skipGroup(); }
+    } else this.skipHold = 0;
+    this.$.skipFill.style.transform = `scaleX(${Math.min(1, this.skipHold / 0.6).toFixed(3)})`;
+  }
   hide(h) { this.root.classList.toggle('hidden', !!h); }
 
   // ---------------------------------------------------------------- per frame
@@ -158,14 +197,15 @@ export class HUD {
     else if (vehPrompt && !P.dead) { $.prompt.classList.add('on'); $.promptT.textContent = 'Drive ' + (vehPrompt.name || 'vehicle'); }
     else if (P.inVehicle) { $.prompt.classList.add('on'); $.promptT.textContent = 'Exit vehicle'; }
     else $.prompt.classList.remove('on');
-    // subtitles
-    if (this.subT > 0) { this.subT -= G.rawDt; if (this.subT <= 0) $.subs.classList.remove('on'); }
+    // subtitles (skippable)
+    if (this.subT > 0) { this.subT -= G.rawDt; if (this.subT <= 0) { $.subs.classList.remove('on'); this.curSub = null; } }
     if (this.subT <= 0.0 && this.subQueue.length) {
       const s = this.subQueue.shift();
       $.subsWho.textContent = s.who ? s.who + ':' : ''; $.subsTxt.textContent = s.text;
-      $.subs.classList.add('on'); this.subT = s.dur;
+      $.subs.classList.add('on'); this.subT = s.dur; this.curSub = s;
       G.audio?.voice(s.who, s.text);
     }
+    this._skipInput(G.rawDt);
     this.compass();
     this.objectiveText();
     this.draw(dt);
