@@ -25,12 +25,13 @@ export class Menu {
         <div class="tabs">${['map', 'jobs', 'arsenal', 'family', 'settings'].map(t => `<div class="tab" data-t="${t}">${t.toUpperCase()}</div>`).join('')}</div>
         <div class="cash"></div><button class="resume">RESUME ▶</button></div>
       <div class="body">
-        <div class="pane" data-p="map"><div class="mapwrap"><canvas></canvas><div class="maptip">Drag to pan · Wheel to zoom · Right-click: waypoint · Click a gold rose: fast travel</div></div><div class="mapside col"></div></div>
+        <div class="pane" data-p="map"><div class="mapwrap"><canvas></canvas><div class="maptip">${G.input.isTouch ? 'Drag to pan · Pinch to zoom · Hold: waypoint · Tap a gold rose: fast travel' : 'Drag to pan · Wheel to zoom · Right-click: waypoint · Click a gold rose: fast travel'}</div></div><div class="mapside col"></div></div>
         <div class="pane" data-p="jobs"><div class="col story"></div><div class="col contracts"></div></div>
         <div class="pane" data-p="arsenal"><div class="col arsenal"></div><div class="col supplies" style="max-width:340px"></div></div>
         <div class="pane" data-p="family"><div class="col fam"></div><div class="col relics" style="max-width:420px"></div></div>
         <div class="pane" data-p="settings"><div class="col settings"></div></div>
       </div><div class="foot">ESC / CLICK RESUME TO RETURN · M MAP · TAB JOBS</div>`;
+    if (G.input.isTouch) m.classList.add('touch');
     document.body.appendChild(m);
     this.tab = 'map';
     m.querySelectorAll('.tab').forEach(t => t.onclick = () => this.show(t.dataset.t));
@@ -123,17 +124,51 @@ export class Menu {
     });
     addEventListener('mouseup', (e) => { if (drag && !moved && e.button === 0) this._click(e); drag = null; });
     cv.addEventListener('wheel', (e) => { e.preventDefault(); this.map.zoom = clamp(this.map.zoom * (e.deltaY > 0 ? 0.87 : 1.15), 0.9, 8); this.drawMap(); }, { passive: false });
-    cv.addEventListener('contextmenu', (e) => {
+    cv.addEventListener('contextmenu', (e) => { e.preventDefault(); this._waypointAt(e.clientX, e.clientY); });
+    // fingers: drag to pan, pinch to zoom, tap a rose to travel, hold for a waypoint.
+    // preventDefault on pointerdown also stops the copy-cat mouse events a tap would send.
+    const tp = new Map(); let start = null, pinch = null, hold = 0, tmoved = false;
+    const pan = (x, y) => {
+      const s = this.map.zoom * cv.height / (WORLD_HALF * 2) / devicePixelRatio;
+      this.map.cx = start.cx - (x - start.x) / s; this.map.cz = start.cz - (y - start.y) / s; this.drawMap();
+    };
+    cv.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
       e.preventDefault();
-      const r = cv.getBoundingClientRect(), [x, z] = this._m2w((e.clientX - r.left) * devicePixelRatio, (e.clientY - r.top) * devicePixelRatio);
-      G.waypoint = G.waypoint && Math.hypot(G.waypoint.x - x, G.waypoint.z - z) < 30 ? null : { x, z };
-      this.drawMap();
+      tp.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (tp.size === 1) {
+        start = { x: e.clientX, y: e.clientY, cx: this.map.cx, cz: this.map.cz, t: performance.now() }; tmoved = false;
+        clearTimeout(hold); hold = setTimeout(() => { if (!tmoved && tp.size === 1) { tmoved = true; this._waypointAt(start.x, start.y); navigator.vibrate?.(20); } }, 520);
+      } else if (tp.size === 2) {
+        clearTimeout(hold); tmoved = true;
+        const [a, b] = [...tp.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: this.map.zoom };
+      }
     });
+    cv.addEventListener('pointermove', (e) => {
+      const p = tp.get(e.pointerId); if (!p) return;
+      p.x = e.clientX; p.y = e.clientY;
+      if (tp.size >= 2 && pinch) { const [a, b] = [...tp.values()]; this.map.zoom = clamp(pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, 0.9, 8); this.drawMap(); return; }
+      if (!start) return;
+      if (Math.abs(p.x - start.x) + Math.abs(p.y - start.y) > 10) { tmoved = true; clearTimeout(hold); }
+      if (tmoved) pan(p.x, p.y);
+    });
+    const end = (e) => {
+      if (!tp.has(e.pointerId)) return;
+      tp.delete(e.pointerId); clearTimeout(hold);
+      if (tp.size === 0) { if (!tmoved && start && performance.now() - start.t < 520) this._click(e); start = null; pinch = null; }
+      else if (tp.size === 1) { const [a] = [...tp.values()]; start = { x: a.x, y: a.y, cx: this.map.cx, cz: this.map.cz, t: 0 }; pinch = null; }
+    };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  }
+  _waypointAt(cx, cy) {
+    const cv = this.map.cv, r = cv.getBoundingClientRect(), [x, z] = this._m2w((cx - r.left) * devicePixelRatio, (cy - r.top) * devicePixelRatio);
+    G.waypoint = G.waypoint && Math.hypot(G.waypoint.x - x, G.waypoint.z - z) < 30 ? null : { x, z };
+    this.drawMap();
   }
   _pick(e) {
     const r = this.map.cv.getBoundingClientRect();
     const px = (e.clientX - r.left) * devicePixelRatio, py = (e.clientY - r.top) * devicePixelRatio;
-    let best = null, bd = 22 * devicePixelRatio;
+    let best = null, bd = (G.input.isTouch ? 34 : 22) * devicePixelRatio; // a fingertip is wider than a cursor
     for (const f of this._icons || []) { const d = Math.hypot(f.px - px, f.py - py); if (d < bd) { bd = d; best = f; } }
     return best;
   }
@@ -189,7 +224,7 @@ export class Menu {
     const P = G.player, [px, py] = this._w2m(P.pos.x, P.pos.z);
     g.save(); g.translate(px, py); g.rotate(-P.yaw); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2 * dpr;
     g.beginPath(); g.moveTo(0, -12 * dpr); g.lineTo(8 * dpr, 9 * dpr); g.lineTo(0, 4 * dpr); g.lineTo(-8 * dpr, 9 * dpr); g.closePath(); g.fill(); g.stroke(); g.restore();
-    if (this._hov?.travel) label('Click: fast travel to ' + this._hov.name, this._hov.px, this._hov.py + 26 * dpr, '#7bd0ff', 13);
+    if (this._hov?.travel && !G.input.isTouch) label('Click: fast travel to ' + this._hov.name, this._hov.px, this._hov.py + 26 * dpr, '#7bd0ff', 13);
   }
   mapSide() {
     const el = this.el.querySelector('.mapside');
@@ -295,13 +330,14 @@ export class Menu {
     const rng = (k, name, min, max, step, fmt = (v) => v) => `<div class="set"><label>${name}</label><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"><span class="val">${fmt(S[k])}</span></div>`;
     const chk = (k, name) => `<div class="set"><label>${name}</label><input type="checkbox" data-k="${k}" ${S[k] ? 'checked' : ''}></div>`;
     const diff = G.save.data?.difficulty || 'normal';
-    el.innerHTML = `<h2>Controls</h2>${rng('sensitivity', 'Mouse sensitivity', 0.2, 3, 0.05, v => (+v).toFixed(2))}${chk('invertY', 'Invert Y')}
+    const touch = G.input.isTouch;
+    el.innerHTML = `<h2>Controls</h2>${rng('sensitivity', touch ? 'Look sensitivity' : 'Mouse sensitivity', 0.2, 3, 0.05, v => (+v).toFixed(2))}${chk('invertY', 'Invert Y')}${touch ? chk('aimAssist', 'Aim assist') : ''}
       <h2 style="margin-top:20px">Audio</h2>${rng('master', 'Master volume', 0, 1, 0.05, v => Math.round(v * 100))}${rng('music', 'Music', 0, 1, 0.05, v => Math.round(v * 100))}${rng('sfx', 'Effects', 0, 1, 0.05, v => Math.round(v * 100))}
       <h2 style="margin-top:20px">Video</h2>${rng('fov', 'Field of view', 60, 100, 1)}${rng('headBob', 'Head bob', 0, 1, 0.1)}${chk('motionBlur', 'Speed blur')}
-      <div class="set"><label>Graphics quality</label><select data-q><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
+      <div class="set"><label>Graphics quality</label><select data-q><option value="mobile">Mobile (fastest)</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
       <h2 style="margin-top:20px">Game</h2><div class="set"><label>Difficulty</label><select data-d><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></div>
       <div class="set"><label>Progress</label><button class="btn2 red" data-reset>Reset all progress</button></div>`;
-    el.querySelector('[data-q]').value = G.R.qualityName in { low: 1, medium: 1, high: 1, ultra: 1 } ? G.R.qualityName : 'high';
+    el.querySelector('[data-q]').value = G.R.qualityName in { mobile: 1, low: 1, medium: 1, high: 1, ultra: 1 } ? G.R.qualityName : 'high';
     el.querySelector('[data-d]').value = diff;
     el.querySelectorAll('input[type=range]').forEach(i => i.oninput = () => { const k = i.dataset.k; S[k] = +i.value; i.nextElementSibling.textContent = k === 'sensitivity' ? (+i.value).toFixed(2) : ['master', 'music', 'sfx'].includes(k) ? Math.round(i.value * 100) : i.value; G.audio?.applyVolumes(); G.save.dirty(); });
     el.querySelectorAll('input[type=checkbox]').forEach(i => i.onchange = () => { S[i.dataset.k] = i.checked; G.save.dirty(); });
@@ -310,7 +346,7 @@ export class Menu {
     const rb = el.querySelector('[data-reset]');
     rb.onclick = () => { // two-step confirm, no browser dialog
       if (rb.dataset.armed) { G.save.reset(); return; }
-      rb.dataset.armed = '1'; const t = rb.textContent; rb.textContent = 'Click again to erase everything';
+      rb.dataset.armed = '1'; const t = rb.textContent; rb.textContent = (touch ? 'Tap' : 'Click') + ' again to erase everything';
       setTimeout(() => { delete rb.dataset.armed; rb.textContent = t; }, 4000);
     };
   }

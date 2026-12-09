@@ -105,7 +105,7 @@ export class NPCManager {
       const inTown = Math.hypot(P.x - town.x, P.z - town.z) < town.r + 120;
       const civs = this.list.filter(n => n.faction === 'civil' && !n.dance);
       for (const c of civs) if (c.dist2(P) > 170 * 170) this.remove(c);
-      const want = inTown ? (G.quality === 'low' ? 12 : 22) : 0;
+      const want = inTown ? (G.R.quality.lite ? 12 : 22) : 0;
       let have = civs.filter(c => c.dist2(P) <= 170 * 170).length;
       let tries = 0;
       while (have < want && tries++ < 6) {

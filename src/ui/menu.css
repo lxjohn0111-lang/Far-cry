@@ -32,7 +32,7 @@
 /* map */
 #menu .mapwrap { position: relative; flex: 1; min-height: 0; border: 1px solid rgba(232,194,122,.25); overflow: hidden; background: #0f3c64; box-shadow: inset 0 0 80px rgba(0,0,0,.45); }
 #menu .mapwrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
-#menu .mapside { width: 300px; }
+#menu .mapside { flex: 0 0 300px; width: 300px; }
 #menu .legend div { font-size: 13px; margin: 5px 0; color: rgba(255,255,255,.8); display: flex; align-items: center; gap: 8px; }
 #menu .legend i { width: 12px; height: 12px; display: inline-block; border-radius: 50%; }
 #menu .maptip { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: rgba(255,255,255,.6); }
@@ -59,3 +59,55 @@
 #menu .relic { display: inline-block; width: 46px; height: 46px; margin: 4px; border: 1px solid rgba(232,194,122,.3); border-radius: 50%; text-align: center; line-height: 44px; font-size: 20px; color: rgba(232,194,122,.25); }
 #menu .relic.on { color: var(--gold2); background: rgba(232,194,122,.15); box-shadow: 0 0 12px rgba(232,194,122,.3); }
 #menu .foot { position: absolute; bottom: 10px; left: 40px; font-size: 12px; color: rgba(255,255,255,.35); letter-spacing: .1em; }
+
+/* ---------- touch & small screens ---------- */
+#menu .col { touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#menu .tabs { overflow-x: auto; scrollbar-width: none; touch-action: pan-x; min-width: 0; }
+#menu .tabs::-webkit-scrollbar { display: none; }
+#menu .tab { white-space: nowrap; }
+#menu .mapwrap canvas { touch-action: none; }
+#menu.touch .foot { display: none; }
+#menu.touch .tab { padding-top: 12px; padding-bottom: 12px; }
+#menu.touch .btn2 { padding: 10px 16px; }
+#menu.touch .set { margin: 14px 0; }
+#menu.touch input[type=checkbox] { width: 26px; height: 26px; }
+#menu.touch .set input[type=range] { height: 30px; }
+#menu.touch .set select { padding: 9px 12px; font-size: 15px; }
+#menu .top, #menu .body { padding-left: calc(40px + env(safe-area-inset-left, 0px)); padding-right: calc(40px + env(safe-area-inset-right, 0px)); }
+#menu .top { padding-top: calc(22px + env(safe-area-inset-top, 0px)); }
+#menu .body { padding-bottom: calc(30px + env(safe-area-inset-bottom, 0px)); }
+
+@media (max-height: 560px), (max-width: 960px) {
+  #menu .top { gap: 10px; padding: calc(8px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px)); }
+  #menu .logo { font-size: 18px; letter-spacing: .14em; }
+  #menu .logo small { display: none; }
+  #menu .tab { font-size: 13px; letter-spacing: .12em; padding-left: 11px; padding-right: 11px; }
+  #menu .cash { font-size: 16px; white-space: nowrap; }
+  #menu .resume { padding: 10px 14px; font-size: 13px; letter-spacing: .14em; white-space: nowrap; }
+  #menu .body { padding: 8px calc(14px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px)); gap: 12px; }
+  #menu .pane { gap: 12px; }
+  #menu h2 { font-size: 13px; margin: 2px 0 8px; }
+  #menu .card { padding: 9px 12px; margin-bottom: 8px; }
+  #menu .card .t { font-size: 15px; }
+  #menu .card .d { font-size: 13px; }
+  #menu .mapside { flex-basis: 210px; width: 210px; }
+  #menu .legend div, #menu .kv { font-size: 13px; }
+  #menu .kv { padding: 5px 0; }
+  #menu .wgrid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  #menu .wcard { padding: 9px 11px; }
+  #menu .supplies { max-width: 230px !important; }
+  #menu .relics { max-width: 300px !important; }
+  #menu .set { margin: 10px 0; font-size: 14px; }
+  #menu .set label { width: 150px; }
+  #menu .big { font-size: 30px; }
+  #menu .foot { display: none; }
+  #menu .maptip { font-size: 11px; left: 8px; bottom: 6px; right: 8px; }
+}
+@media (max-width: 720px) {
+  #menu .logo { display: none; }
+  #menu .mapside { display: none; }
+  /* columns stack and the whole pane scrolls */
+  #menu .pane[data-p=jobs].on, #menu .pane[data-p=arsenal].on, #menu .pane[data-p=family].on { flex-direction: column; overflow-y: auto; touch-action: pan-y; }
+  #menu .pane[data-p=jobs] .col, #menu .pane[data-p=arsenal] .col, #menu .pane[data-p=family] .col { flex: none; overflow: visible; max-width: none !important; }
+  #menu .set label { width: 120px; }
+}

@@ -668,7 +668,8 @@ export class Vehicles {
   init() {
     const W = G.world;
     // the family car at Villa Valenti + a few parked cruisers around town
-    for (const s of W.safehouses) if (s.carSpawn) { const v = this.spawn('convertible', s.carSpawn.x, s.carSpawn.z, s.carRy ?? 0, { color: 0xb02a30, color2: 0xf2ead8, persistent: true, faction: 'valenti', name: 'Valenti Riviera' }); v.family = true; }
+    // carSpawn is a frame point [x, y, z] (older saves / layouts used {x, z})
+    for (const s of W.safehouses) if (s.carSpawn) { const c = s.carSpawn; const v = this.spawn('convertible', c[0] ?? c.x, c[2] ?? c.z, s.carRy ?? 0, { color: 0xb02a30, color2: 0xf2ead8, persistent: true, faction: 'valenti', name: 'Valenti Riviera' }); v.family = true; }
     const R = mulberry32(99);
     const town = G.hm.roads.find(r => r.id === 'malecon');
     if (town) for (let k = 8; k < town.pts.length - 8; k += 22) {
@@ -774,7 +775,7 @@ export class Vehicles {
     const P = G.player.pos;
     const cars = this.list.filter(v => v.ai && v.traffic);
     for (const v of cars) if ((v.pos.x - P.x) ** 2 + (v.pos.z - P.z) ** 2 > 330 * 330 || v.ai.done) this.remove(v);
-    const want = G.quality === 'low' ? 3 : 6;
+    const want = G.R.quality.lite ? 3 : 6;
     if (cars.length >= want) return;
     const roads = G.hm.roads.filter(r => r.type === 'paved');
     for (let tries = 0; tries < 8; tries++) {

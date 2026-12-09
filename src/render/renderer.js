@@ -11,7 +11,9 @@ import { G } from '../core/ctx.js';
 import { clamp, damp } from '../core/math.js';
 
 export const QUALITY = {
-  low: { pixel: 0.6, maxPixel: 0.85, shadows: 1024, shadowDist: 60, bloom: false, rays: false, grassCount: 12000, grassRadius: 26, treeDist: 600, aa: true, maxLights: 2, clouds: 3, shadowCascade: false },
+  // phones / tablets: device pixel ratio capped at 1.5, short shadow range, sparse grass
+  mobile: { pixel: 0.75, maxPixel: 0.9, dprCap: 1.5, shadowEvery: 2, shadows: 1024, shadowDist: 45, bloom: false, rays: false, grassCount: 5000, grassRadius: 18, treeDist: 420, aa: true, maxLights: 1, clouds: 2, shadowCascade: false, lite: true },
+  low: { pixel: 0.6, maxPixel: 0.85, lite: true, shadows: 1024, shadowDist: 60, bloom: false, rays: false, grassCount: 12000, grassRadius: 26, treeDist: 600, aa: true, maxLights: 2, clouds: 3, shadowCascade: false },
   medium: { pixel: 0.85, maxPixel: 1.0, shadows: 2048, shadowDist: 90, bloom: true, rays: false, grassCount: 30000, grassRadius: 38, treeDist: 900, aa: true, maxLights: 4, clouds: 4, shadowCascade: false },
   high: { pixel: 1.0, maxPixel: 1.25, shadows: 2048, shadowDist: 120, bloom: true, rays: true, grassCount: 52000, grassRadius: 48, treeDist: 1300, aa: true, maxLights: 6, clouds: 5, shadowCascade: true },
   ultra: { pixel: 1.25, maxPixel: 1.6, shadows: 4096, shadowDist: 150, bloom: true, rays: true, grassCount: 80000, grassRadius: 60, treeDist: 1800, aa: true, maxLights: 8, clouds: 5, shadowCascade: true },
@@ -168,7 +170,7 @@ export class Renderer {
     const dbg = this.r.getContext().getExtension('WEBGL_debug_renderer_info');
     const gpu = dbg ? String(this.r.getContext().getParameter(dbg.UNMASKED_RENDERER_WEBGL)).toLowerCase() : '';
     const mobile = /android|iphone|ipad|mobile/i.test(navigator.userAgent);
-    if (mobile) return 'low';
+    if (mobile || G.input?.isTouch) return 'mobile';
     if (/swiftshader|llvmpipe|software/.test(gpu)) return 'low';
     if (/intel|uhd|iris|mali|adreno|powervr/.test(gpu)) return 'medium';
     return 'high';
@@ -176,7 +178,7 @@ export class Renderer {
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    const pr = Math.min(window.devicePixelRatio || 1, 2) * this.pixelScale;
+    const pr = Math.min(window.devicePixelRatio || 1, this.quality.dprCap || 2) * this.pixelScale;
     this.r.setPixelRatio(pr);
     this.r.setSize(w, h, false);
     if (this.composer) {
@@ -202,7 +204,7 @@ export class Renderer {
     if (Math.abs(s - this.pixelScale) > 0.01) { this.pixelScale = s; this.resize(); }
     // still struggling at minimum resolution: step the auto-picked tier down once
     if (s <= 0.5 && this.fpsAvg < 30 && !G.inMenu && G.started) this.slowT = (this.slowT || 0) + 1.5; else this.slowT = 0;
-    const tiers = ['low', 'medium', 'high', 'ultra'], ti = tiers.indexOf(this.qualityName);
+    const tiers = ['mobile', 'low', 'medium', 'high', 'ultra'], ti = tiers.indexOf(this.qualityName);
     if (this.slowT >= 9 && ti > 0 && (G.settings?.quality ?? 'auto') === 'auto') {
       this.slowT = 0;
       this.setQuality(tiers[ti - 1]);
@@ -213,6 +215,11 @@ export class Renderer {
 
   render(dt) {
     this.r.info.reset();
+    // phones: re-render the sun's shadow map every other frame (map and its matrix stay
+    // in step, so shadows never slide; only the covered area trails by a frame)
+    const every = this.quality.shadowEvery || 1;
+    this.r.shadowMap.autoUpdate = every === 1;
+    if (every > 1 && G.frame % every === 0) this.r.shadowMap.needsUpdate = true;
     this.grade.uniforms.uTime.value = G.realTime;
     this.composer.render(dt);
   }

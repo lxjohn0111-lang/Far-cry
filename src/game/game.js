@@ -17,8 +17,10 @@ import { Audio } from './audio.js';
 import { Wildlife } from './wildlife.js';
 import { HUD } from '../ui/hud.js';
 import { Menu } from '../ui/menu.js';
+import { TouchControls } from '../ui/touch.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
+const _m4 = new THREE.Matrix4(), _fr = new THREE.Frustum(), _sph = new THREE.Sphere();
 
 export class Game {
   constructor() { G.game = this; }
@@ -64,6 +66,7 @@ export class Game {
     G.outposts.init();
     G.collectibles.place();
     G.menu = new Menu();
+    if (G.input.isTouch) G.input.touch = new TouchControls();
     if (had?.settings?.quality && had.settings.quality !== 'auto') G.R.setQuality(had.settings.quality);
     // spawn: new game on the harbour pier, otherwise last position / villa
     const P = G.player;
@@ -126,7 +129,9 @@ export class Game {
   update(rawDt) {
     const P = G.player, I = G.input, W = G.weapons;
     const dt = G.dt;
-    if (G.inMenu) { G.audio.update(rawDt); G.ui.update(rawDt); return this._world(dt); }
+    G.input.touch?.update(rawDt);
+    // the pause menu, and a phone held upright (touch.js shows a rotate screen), stop the action
+    if (G.inMenu || G.rotatePause) { G.audio.update(rawDt); G.ui.update(rawDt); return this._world(dt); }
     // cinematic: turn to face the speaker
     if (G.cine?.look) {
       const n = G.cine.look, hp = n.char.headPos(_v);
@@ -145,6 +150,7 @@ export class Game {
     W.update(dt);
     G.vehicles.update(dt);
     G.npcs.update(dt);
+    this._cullChars();
     G.outposts.update(dt);
     G.missions.update(dt);
     G.pickups.update(dt);
@@ -172,6 +178,20 @@ export class Game {
     G.save.update(rawDt);
     // cleanup far reinforcements occasionally
     if (G.frame % 120 === 0) G.npcs.cleanup();
+  }
+  // Characters off screen or far away are not drawn; only nearby ones cast shadows
+  // (a close one just behind the camera still throws its shadow into view).
+  _cullChars() {
+    const cam = G.camera, q = G.R.quality;
+    _m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _fr.setFromProjectionMatrix(_m4);
+    const near2 = (q.shadowEvery ? 14 : 40) ** 2, far2 = (q.lite ? 170 : 420) ** 2, cp = cam.position;
+    for (const n of G.npcs.list) {
+      const c = n.char; if (!c) continue;
+      const d2 = (n.pos.x - cp.x) ** 2 + (n.pos.z - cp.z) ** 2;
+      _sph.center.set(n.pos.x, n.pos.y + 0.9, n.pos.z); _sph.radius = 1.6;
+      const shadow = d2 < near2;
+      c.setCull(shadow || (d2 < far2 && _fr.intersectsSphere(_sph)), shadow);
+    }
   }
   _world(dt) {
     const cam = G.camera;

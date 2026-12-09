@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { G } from './core/ctx.js';
 import { sdk } from './core/sdk.js';
-import { Input } from './core/input.js';
+import { Input, touchText } from './core/input.js';
 import { Renderer } from './render/renderer.js';
 import { TexBaker } from './render/texbaker.js';
 import { TERRAIN_LAYERS, PROP_LAYERS } from './render/materials.js';
@@ -38,7 +38,7 @@ function setLoading(p, status) {
 const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 
 async function boot() {
-  document.getElementById('ld-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  document.getElementById('ld-tip').textContent = touchText(TIPS[Math.floor(Math.random() * TIPS.length)]);
   G.sdk = sdk;
   const sdkReady = sdk.init().then(() => sdk.loadingStart());
 
@@ -60,7 +60,7 @@ async function boot() {
   setLoading(0.03, 'Mixing the paint');
   await frame();
   const baker = new TexBaker(R.r);
-  const texSize = G.quality === 'low' ? 256 : 512;
+  const texSize = G.R.quality.lite ? 256 : 512;
   G.tex = {};
   G.tex.terrain = baker.bakeArray(TERRAIN_LAYERS, texSize);
   setLoading(0.08, 'Laying cobblestones');
@@ -109,6 +109,7 @@ async function boot() {
   document.getElementById('loading').classList.add('hide');
   G.started = true;
   sdk.gameplayStart();
+  const fixedQ = params.get('q');
   let last = performance.now();
   const loop = (now) => {
     requestAnimationFrame(loop);
@@ -117,7 +118,11 @@ async function boot() {
     const rawDt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = Math.max(last, now);
     G.rawDt = rawDt; G.dt = rawDt * G.timeScale; G.time += G.dt; G.realTime += rawDt; G.frame++;
     try { game.update(rawDt); } catch (e) { console.error(e); if (!window.__errLogged) { window.__errLogged = true; window.__err = String(e.stack || e); } }
-    if (!G.noRender) R.render(rawDt);
+    if (!G.noRender) {
+      // dynamic resolution keeps weak GPUs (phones) smooth; a quality forced in the URL stays fixed
+      if (fixedQ === null && !G.inMenu && !G.rotatePause && !document.hidden) R.adapt(rawDt);
+      R.render(rawDt);
+    }
     G.input.endFrame();
   };
   G.noRender = !!params.get('norender');

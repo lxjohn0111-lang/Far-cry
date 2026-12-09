@@ -597,6 +597,15 @@ export class Character {
     if (t > 1.2) this.koing = false;
   }
   reviveFromKO() { this.ko = 0; this.koing = false; this.root.position.set(0, 0, 0); this.root.quaternion.identity(); this.play('idle', 0.4); }
+  // Culling, set every frame by game.js: skinned meshes can't be frustum-culled by
+  // three.js (their bounds don't follow the animation), so this is done per character.
+  setCull(show, shadow) {
+    if (this.root.visible !== show) this.root.visible = show;
+    if (this._shadow === shadow) return;
+    this._shadow = shadow;
+    if (!this._casters) { this._casters = []; this.root.traverse(o => { if (o.isMesh && o.castShadow) this._casters.push(o); }); }
+    for (const m of this._casters) m.castShadow = shadow;
+  }
   setFade(f) { for (const m of this.mats) if (m.userData.U) m.userData.U.uFade.value = f; this.group.visible = f > 0.02; }
   dispose() { this.mixer.stopAllAction(); this.group.removeFromParent(); }
 }

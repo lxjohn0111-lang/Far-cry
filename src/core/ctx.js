@@ -52,6 +52,7 @@ export const G = {
     subtitles: true,
     headBob: 1.0,
     motionBlur: true,
+    aimAssist: true,   // touch only
   },
   debug: { noAI: false },
 };

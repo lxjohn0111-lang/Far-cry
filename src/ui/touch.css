@@ -1,0 +1,70 @@
+/* ================= Touch controls ================= */
+body.touch {
+  --b: clamp(42px, 12.6vmin, 78px);               /* one button unit */
+  --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
+  --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+#touch { position: absolute; inset: 0; z-index: 4; pointer-events: none; font-family: 'Oswald', sans-serif; }
+#touch.m-off { display: none; }
+#touch .t-look { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+#touch button { -webkit-appearance: none; appearance: none; margin: 0; padding: 0; font: inherit; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+
+/* move stick: rests faintly bottom-left, jumps under the thumb when touched */
+#touch .t-stick { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none;
+  transform: translate(calc(var(--sl) + var(--b) * 1.9), calc(100vh - var(--sb) - var(--b) * 1.9)); }
+@supports (height: 100dvh) { #touch .t-stick { transform: translate(calc(var(--sl) + var(--b) * 1.9), calc(100dvh - var(--sb) - var(--b) * 1.9)); } }
+#touch .t-base { position: absolute; width: calc(var(--b) * 2.3); height: calc(var(--b) * 2.3); left: calc(var(--b) * -1.15); top: calc(var(--b) * -1.15);
+  border-radius: 50%; border: 2px solid rgba(255,255,255,.22); background: radial-gradient(circle, rgba(0,0,0,.05) 40%, rgba(0,0,0,.28)); transition: opacity .2s, border-color .2s; opacity: .55; }
+#touch .t-knob { position: absolute; width: calc(var(--b) * .95); height: calc(var(--b) * .95); left: calc(var(--b) * -.475); top: calc(var(--b) * -.475);
+  border-radius: 50%; background: rgba(255,255,255,.28); border: 2px solid rgba(255,255,255,.6); box-shadow: 0 2px 10px rgba(0,0,0,.35); opacity: .6; }
+#touch .t-stick.on .t-base, #touch .t-stick.on .t-knob { opacity: 1; }
+#touch .t-stick.run .t-base { border-color: var(--gold); }
+#touch .t-stick.run .t-knob { background: rgba(232,194,122,.55); border-color: var(--gold2); }
+#touch .t-sprint { position: absolute; left: -40px; width: 80px; text-align: center; top: calc(var(--b) * -1.15 - 22px); font: 600 12px 'Oswald', sans-serif; letter-spacing: .22em; color: var(--gold2); opacity: 0; transition: opacity .15s; text-shadow: 0 1px 3px #000; }
+#touch .t-stick.run .t-sprint { opacity: 1; }
+
+/* action buttons: positioned by centre (--cx, --cy) from the bottom-right corner, size --s, in button units */
+#touch .tb { position: absolute; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  right: calc(var(--sr) + (var(--cx) - var(--s) / 2) * var(--b) + 6px); bottom: calc(var(--sb) + (var(--cy) - var(--s) / 2) * var(--b) + 6px);
+  width: calc(var(--s) * var(--b)); height: calc(var(--s) * var(--b)); border-radius: 50%;
+  background: rgba(14,10,8,.42); border: 1.5px solid rgba(255,255,255,.34); color: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.25);
+  transition: transform .08s, background .12s, opacity .2s, border-color .15s; }
+#touch .tb i { display: block; width: 44%; height: 44%; line-height: 0; }
+#touch .tb i svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+#touch .tb span { font-size: clamp(8px, calc(var(--b) * .15), 11px); font-weight: 600; letter-spacing: .1em; margin-top: 2px; opacity: .82; white-space: nowrap; }
+#touch .tb.on { background: rgba(232,194,122,.5); border-color: var(--gold2); transform: scale(.93); }
+#touch .tb.hot { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(232,194,122,.35), 0 0 16px rgba(232,194,122,.45); color: var(--gold2); }
+#touch .tb.dim { opacity: .38; }
+#touch .tb .badge { position: absolute; top: -3px; right: -3px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--gold); color: #1a0f08; font: 700 11px/17px 'Oswald', sans-serif; display: none; }
+#touch .tb .badge:not(:empty) { display: block; }
+#touch .tb-fire { background: rgba(170,30,40,.42); border: 2px solid rgba(255,160,150,.6); }
+#touch .tb-fire i { width: 40%; height: 40%; }
+#touch .tb-fire.on { background: rgba(214,55,78,.7); }
+#touch .tb-gas { background: rgba(40,110,60,.4); border-color: rgba(150,240,170,.55); }
+#touch .tb-brake { background: rgba(120,30,30,.4); border-color: rgba(255,160,150,.5); }
+
+/* which buttons each situation shows */
+#touch.m-foot .g-foot { display: flex; }
+#touch.m-foot .tb-special:not(.show) { display: none; }
+#touch.m-foot .tb-special.show { animation: tbpulse 1.2s infinite; }
+#touch.m-swim .tb-jump, #touch.m-swim .tb-crouch { display: flex; }
+#touch.m-car .g-car { display: flex; }
+#touch.m-cine .t-stick, #touch.m-cine .t-sys { display: none; }
+@keyframes tbpulse { 50% { box-shadow: 0 0 0 3px rgba(232,194,122,.45), 0 0 22px rgba(232,194,122,.7); } }
+
+/* pause / map / fullscreen */
+#touch .t-sys { position: absolute; left: calc(var(--sl) + 10px); top: calc(var(--st) + 10px); display: flex; gap: 8px; }
+#touch .t-sys button { width: calc(var(--b) * .72); height: calc(var(--b) * .72); border-radius: 10px; background: rgba(14,10,8,.45); border: 1.5px solid rgba(255,255,255,.3); color: #fff; display: flex; align-items: center; justify-content: center; }
+#touch .t-sys button svg { width: 56%; height: 56%; }
+#touch .t-sys button:active { background: rgba(232,194,122,.5); }
+
+/* portrait: ask for landscape */
+#rotate { position: fixed; inset: 0; z-index: 60; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: radial-gradient(ellipse at 50% 40%, #3a1d12, #0a0504); color: var(--cream); text-align: center; padding: 24px; touch-action: none; }
+#rotate.on { display: flex; }
+#rotate .ph { width: 70px; height: 70px; color: var(--gold); animation: rotph 2.2s ease-in-out infinite; }
+#rotate .ph svg { width: 100%; height: 100%; }
+#rotate .t1 { font: 700 22px 'Oswald', sans-serif; letter-spacing: .12em; text-transform: uppercase; margin-top: 10px; }
+#rotate .t2 { font: 500 15px 'Barlow', sans-serif; color: rgba(243,234,216,.7); }
+@keyframes rotph { 0%, 25% { transform: rotate(0); } 55%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }

@@ -6,8 +6,13 @@ import './hud.css';
 import { G } from '../core/ctx.js';
 import { clamp, lerp, fmtMoney } from '../core/math.js';
 import { WEAPONS } from '../game/gundefs.js';
+import { touchText } from '../core/input.js';
 
 const _v = new THREE.Vector3();
+// DOM writes only when the value changed: the HUD refreshes every frame and phones
+// pay for every needless style / text invalidation
+const setT = (e, s) => { if (e._t !== s) { e._t = s; e.textContent = s; } };
+const setS = (e, k, v) => { const c = '_s' + k; if (e[c] !== v) { e[c] = v; e.style[k] = v; } };
 const el = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; if (parent) parent.appendChild(e); return e; };
 
 export class HUD {
@@ -43,14 +48,13 @@ export class HUD {
     this.$ = { compass: q('#compass .strip'), heat: q('#heat'), heatH: [...root.querySelectorAll('#heat .h')], money: q('#money .v'), moneyD: q('#money .delta'), rank: q('#rank .r'), rankFill: q('#rank .fill'), clock: q('#clock'),
       oName: q('#objective .mname'), oText: q('#objective .otext'), oDist: q('#objective .odist'), toasts: q('#toasts'), banner: q('#banner'), xp: q('#xpfloat'),
       vend: q('#vendetta'), vendArc: q('#vendetta .arc'), health: q('#health'), segs: q('#health .segs'), meds: q('#health .mc'),
-      wname: q('#weapon .wname'), mag: q('#weapon .m'), res: q('#weapon .res'), ammo: q('#weapon .ammo'), pet: q('#weapon .pet'), slots: q('#weapon .slots'),
+      weapon: q('#weapon'), wname: q('#weapon .wname'), mag: q('#weapon .m'), res: q('#weapon .res'), ammo: q('#weapon .ammo'), pet: q('#weapon .pet'), slots: q('#weapon .slots'),
       prompt: q('#prompt'), promptT: q('#prompt .t'), subs: q('#subs'), subsWho: q('#subs .who'), subsTxt: q('#subs .txt'), skip: q('#subskip'), skipKey: q('#subskip .k1'), skipFill: q('#subskip .hold i'), hint: q('#hint'), controls: q('#controls'),
       scope: q('#scope'), ko: q('#ko'), bars: q('#bars'), fade: q('#fade') };
     for (let i = 0; i < 5; i++) el('div', 'seg', this.$.segs, '<div class="f"></div>');
     this.segF = [...this.$.segs.querySelectorAll('.f')];
     for (let i = 0; i < 4; i++) el('div', 'slot', this.$.slots);
     this.slotEls = [...this.$.slots.children];
-    this.buildCompass();
     this.hitT = 0; this.hitKO = false; this.hitHead = false;
     this.dmgDirs = [];
     this.markers = new Set();
@@ -63,6 +67,13 @@ export class HUD {
     this.objective = null;
     this.tagPulseT = 0;
     this.lastMoney = -1;
+    if (G.input.isTouch) {
+      // the interaction prompt is the USE button, the weapon panel switches weapons
+      q('#prompt .key').innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11.5V4a1.5 1.5 0 0 1 3 0v8M14 11.5V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6 7-3 0-4.5-1.5-6-4l-1.6-3a1.4 1.4 0 0 1 2.4-1.5L8 15"/></svg>';
+      const tapEl = (e, fn) => e.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); e.classList.add('tap'); setTimeout(() => e.classList.remove('tap'), 140); fn(); });
+      tapEl(this.$.prompt, () => G.input.touch?.tap('interact'));
+      tapEl(q('#weapon'), () => { const W = G.weapons; if (!W || G.player?.inVehicle || G.cine) return; if (W.holstered) W.equip(W.cur || 'pistol'); else W.cycle(1); });
+    }
     q('#ko-ad').onclick = () => G.events.emit('ko:ad');
     q('#ko-wake').onclick = () => G.events.emit('ko:wake');
     G.events.on('input:lock', () => this.$.hint.classList.add('off'));
@@ -72,11 +83,19 @@ export class HUD {
     this.resize(); addEventListener('resize', () => this.resize());
     setTimeout(() => this.$.controls.classList.add('off'), 26000);
   }
-  resize() { const d = Math.min(2, devicePixelRatio || 1); this.dpr = d; this.cv.width = innerWidth * d; this.cv.height = innerHeight * d; }
+  resize() {
+    // one HUD scale for every screen: 1 at 1280x720, smaller on phones, larger on big monitors
+    const touch = G.input?.isTouch;
+    this.u = clamp(Math.min(innerWidth / 1280, innerHeight / 720), touch ? 0.66 : 0.6, 1.3);
+    document.documentElement.style.setProperty('--u', this.u.toFixed(3));
+    document.documentElement.classList.toggle('small', innerHeight < 500 || innerWidth < 760);
+    const d = Math.min(touch ? 1.5 : 2, devicePixelRatio || 1); this.dpr = d; this.cv.width = Math.round(innerWidth * d); this.cv.height = Math.round(innerHeight * d);
+    if (this._cu !== this.u.toFixed(2)) { this._cu = this.u.toFixed(2); this.buildCompass(); }
+  }
 
   buildCompass() {
     const s = this.$.compass;
-    this.pxPerDeg = 4.2;
+    this.pxPerDeg = 4.2 * (this.u || 1);
     const labels = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
     let html = '';
     for (let rep = -1; rep <= 1; rep++) for (let d = 0; d < 360; d += 15) {
@@ -90,13 +109,13 @@ export class HUD {
 
   // ---------------------------------------------------------------- api
   toast(text, kind = '') {
-    const t = el('div', 'toast ' + kind, this.$.toasts, text);
+    const t = el('div', 'toast ' + kind, this.$.toasts, touchText(text));
     while (this.$.toasts.children.length > 5) this.$.toasts.firstChild.remove();
     setTimeout(() => t.classList.add('out'), 3200); setTimeout(() => t.remove(), 3800);
   }
   banner(top, big, sub = '', dur = 4) {
     const b = this.$.banner;
-    b.querySelector('.b1').textContent = top; b.querySelector('.b2').textContent = big; b.querySelector('.b3').textContent = sub;
+    b.querySelector('.b1').textContent = top; b.querySelector('.b2').textContent = big; b.querySelector('.b3').textContent = touchText(sub);
     b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
     clearTimeout(this._bt); this._bt = setTimeout(() => b.classList.remove('on'), dur * 1000);
   }
@@ -112,7 +131,7 @@ export class HUD {
   setObjective(o) { this.objective = o; }
   // group: lines of one conversation share a tag so it can be skipped as a whole
   say(who, text, dur, group = null) {
-    this.subQueue.push({ who, text, dur: dur ?? Math.max(2.4, text.length * 0.06), group });
+    this.subQueue.push({ who, text: touchText(text), dur: dur ?? Math.max(2.4, text.length * 0.06), group });
   }
   clearSubs() { this.subQueue.length = 0; this.subT = 0; this.curSub = null; this.$.subs.classList.remove('on'); G.audio?.stopVoice?.(); }
   // is any line of this conversation still showing or waiting?
@@ -137,7 +156,7 @@ export class HUD {
     const tap = I.hit('skip') || this.padTap || (cine && (I.hit('jump') || I.hit('interact') || I.mouse.leftPressed));
     const hold = I.down('skip') || this.padHold || (cine && (I.down('jump') || I.down('interact') || I.mouse.left));
     this.padTap = false;
-    this.$.skipKey.textContent = cine ? (I.isTouch ? 'TAP' : 'SPACE') : (I.isTouch ? 'TAP' : 'ENTER');
+    setT(this.$.skipKey, cine ? (I.isTouch ? 'TAP' : 'SPACE') : (I.isTouch ? 'TAP' : 'ENTER'));
     const shown = this.curSub.dur - this.subT;
     if (tap && shown > 0.2) { this.skipHolding = true; this.skipHold = 0; this.skipLine(); }
     if (!hold) this.skipHolding = false;
@@ -145,7 +164,7 @@ export class HUD {
       this.skipHold += dt;
       if (this.skipHold > 0.6) { this.skipHolding = false; this.skipHold = 0; this.skipGroup(); }
     } else this.skipHold = 0;
-    this.$.skipFill.style.transform = `scaleX(${Math.min(1, this.skipHold / 0.6).toFixed(3)})`;
+    setS(this.$.skipFill, 'transform', `scaleX(${Math.min(1, this.skipHold / 0.6).toFixed(2)})`);
   }
   hide(h) { this.root.classList.toggle('hidden', !!h); }
 
@@ -160,31 +179,33 @@ export class HUD {
     if (eco) {
       if (eco.cash !== this.lastMoney) {
         if (this.lastMoney >= 0 && eco.cash > this.lastMoney) { $.moneyD.textContent = '+' + fmtMoney(eco.cash - this.lastMoney); $.moneyD.style.opacity = 1; clearTimeout(this._md); this._md = setTimeout(() => $.moneyD.style.opacity = 0, 1600); }
-        this.lastMoney = eco.cash; $.money.textContent = fmtMoney(eco.cash);
+        this.lastMoney = eco.cash; setT($.money, fmtMoney(eco.cash));
       }
-      $.rank.textContent = eco.rankName + ' · ' + eco.level;
-      $.rankFill.style.width = (eco.levelProgress * 100).toFixed(1) + '%';
+      setT($.rank, eco.rankName + ' · ' + eco.level);
+      setS($.rankFill, 'width', (eco.levelProgress * 100).toFixed(1) + '%');
     }
-    if (G.sky) $.clock.textContent = G.sky.timeString() + (G.sky.rain > 0.3 ? '  ·  RAIN' : '');
+    if (G.sky) setT($.clock, G.sky.timeString() + (G.sky.rain > 0.3 ? '  ·  RAIN' : ''));
     // health
     const seg = P.maxHealth / 5;
-    for (let i = 0; i < 5; i++) this.segF[i].style.transform = `scaleX(${clamp((P.health - i * seg) / seg, 0, 1)})`;
+    for (let i = 0; i < 5; i++) setS(this.segF[i], 'transform', `scaleX(${clamp((P.health - i * seg) / seg, 0, 1).toFixed(3)})`);
     $.health.classList.toggle('low', P.health < 35);
-    $.meds.textContent = 'x' + P.medkits;
+    setT($.meds, 'x' + P.medkits);
     // vendetta
-    $.vendArc.setAttribute('stroke-dashoffset', (94.2 * (1 - P.vendetta)).toFixed(1));
+    const vo = (94.2 * (1 - P.vendetta)).toFixed(1);
+    if ($.vendArc._o !== vo) { $.vendArc._o = vo; $.vendArc.setAttribute('stroke-dashoffset', vo); }
     $.vend.classList.toggle('ready', P.vendetta >= 1);
-    // weapon
+    // weapon (hidden at the wheel)
+    $.weapon.classList.toggle('off', !!P.inVehicle);
     if (W && W.cur && !W.holstered) {
       const d = WEAPONS[W.cur], a = W.ammo[W.cur];
-      $.wname.textContent = d.name;
-      $.mag.textContent = P.vendettaActive > 0 ? '∞' : a.mag;
-      $.res.textContent = '/ ' + a.reserve;
+      setT($.wname, d.name);
+      setT($.mag, P.vendettaActive > 0 ? '∞' : String(a.mag));
+      setT($.res, '/ ' + a.reserve);
       $.ammo.classList.toggle('empty', a.mag === 0);
       this.slotEls.forEach((s, i) => s.classList.toggle('on', d.slot === i));
-      $.ammo.style.opacity = 1;
-    } else { $.wname.textContent = W?.holstered ? 'Holstered  [T]' : ''; $.mag.textContent = ''; $.res.textContent = ''; this.slotEls.forEach(s => s.classList.remove('on')); }
-    $.pet.innerHTML = `<span class="key" style="border:1.5px solid rgba(255,255,255,.7);border-radius:4px;padding:0 6px;font-size:12px">G</span> Petardo x${W?.petardos ?? 0}`;
+    } else { setT($.wname, W?.holstered ? (G.input.isTouch ? 'Holstered · tap to draw' : 'Holstered  [T]') : ''); setT($.mag, ''); setT($.res, ''); this.slotEls.forEach(s => s.classList.remove('on')); }
+    const pet = `<span class="key">G</span> Petardo x${W?.petardos ?? 0}`;
+    if ($.pet._h !== pet) { $.pet._h = pet; $.pet.innerHTML = pet; }
     // heat
     const heat = G.npcs?.heat || 0;
     $.heat.classList.toggle('on', heat > 0);
@@ -193,9 +214,9 @@ export class HUD {
     // prompt
     const it = P.interact;
     const vehPrompt = !P.inVehicle && G.vehicles?.nearest;
-    if (it && !P.dead) { $.prompt.classList.add('on'); $.promptT.textContent = it.text || 'Interact'; }
-    else if (vehPrompt && !P.dead) { $.prompt.classList.add('on'); $.promptT.textContent = 'Drive ' + (vehPrompt.name || 'vehicle'); }
-    else if (P.inVehicle) { $.prompt.classList.add('on'); $.promptT.textContent = 'Exit vehicle'; }
+    if (it && !P.dead) { $.prompt.classList.add('on'); setT($.promptT, it.text || 'Interact'); }
+    else if (vehPrompt && !P.dead) { $.prompt.classList.add('on'); setT($.promptT, 'Drive ' + (vehPrompt.name || 'vehicle')); }
+    else if (P.inVehicle) { $.prompt.classList.add('on'); setT($.promptT, 'Exit vehicle'); }
     else $.prompt.classList.remove('on');
     // subtitles (skippable)
     if (this.subT > 0) { this.subT -= G.rawDt; if (this.subT <= 0) { $.subs.classList.remove('on'); this.curSub = null; } }
@@ -215,7 +236,7 @@ export class HUD {
     const P = G.player;
     const heading = ((-P.yaw * 180 / Math.PI) % 360 + 360) % 360; // 0 = north (-z)
     const w = this.$.compass.parentElement.clientWidth;
-    this.$.compass.style.transform = `translateX(${(w / 2 - heading * this.pxPerDeg).toFixed(1)}px)`;
+    setS(this.$.compass, 'transform', `translateX(${(w / 2 - heading * this.pxPerDeg).toFixed(1)}px)`);
     // markers
     const mk = [];
     const add = (x, z, color, shape) => {
@@ -234,15 +255,17 @@ export class HUD {
       const d = Math.hypot(o.x - P.pos.x, o.z - P.pos.z); if (d > 600) continue;
       add(o.x, o.z, G.outposts?.isLiberated(id) ? '#e8c27a' : '#d6374e', 'r');
     }
-    this.compassMarkers.innerHTML = mk.join('');
+    const html = mk.join('');
+    if (this.compassMarkers._h !== html) { this.compassMarkers._h = html; this.compassMarkers.innerHTML = html; }
   }
 
   objectiveText() {
     const o = this.objective, $ = this.$;
-    if (!o) { $.oName.textContent = ''; $.oText.textContent = ''; $.oDist.textContent = ''; return; }
-    $.oName.textContent = o.mission || '';
-    $.oText.textContent = o.text || '';
-    if (o.pos) { const d = Math.hypot(o.pos.x - G.player.pos.x, o.pos.z - G.player.pos.z); $.oDist.textContent = d > 15 ? Math.round(d) + ' m' : ''; } else $.oDist.textContent = o.sub || '';
+    if (!o) { setT($.oName, ''); setT($.oText, ''); setT($.oDist, ''); return; }
+    setT($.oName, o.mission || '');
+    if (o._raw !== o.text) { o._raw = o.text; o._txt = touchText(o.text || ''); }
+    setT($.oText, o._txt);
+    if (o.pos) { const d = Math.hypot(o.pos.x - G.player.pos.x, o.pos.z - G.player.pos.z); setT($.oDist, d > 15 ? Math.round(d) + ' m' : ''); } else setT($.oDist, o.sub || '');
   }
 
   worldToScreen(p, out) {
@@ -253,7 +276,8 @@ export class HUD {
   }
 
   draw(dt) {
-    const g = this.g, W = this.cv.width, H = this.cv.height, d = this.dpr, P = G.player;
+    // d: canvas pixels per HUD pixel (device pixel ratio x HUD scale)
+    const g = this.g, W = this.cv.width, H = this.cv.height, d = this.dpr * this.u, P = G.player;
     g.clearRect(0, 0, W, H);
     const cx = W / 2, cy = H / 2;
     const hide = P.dead || G.inMenu || this.root.classList.contains('cine');
@@ -283,7 +307,9 @@ export class HUD {
         const cs = p.clone().applyMatrix4(G.camera.matrixWorldInverse);
         edgeA = Math.atan2(-cs.y, cs.x);
         if (cs.z > 0 && Math.abs(cs.x) < 0.5) edgeA = Math.PI / 2; // straight behind: bottom centre
-        S.x = W / 2 + Math.cos(edgeA) * (W / 2 - 70 * d); S.y = H / 2 + Math.sin(edgeA) * (H / 2 - 95 * d);
+        // touch: ride a tighter ellipse, clear of the stick and the button arc
+        const ex = G.input.isTouch ? W * 0.3 : W / 2 - 70 * d;
+        S.x = W / 2 + Math.cos(edgeA) * ex; S.y = H / 2 + Math.sin(edgeA) * (H / 2 - 95 * d);
         S.y = Math.min(S.y, H - 130 * d);
       }
       S.x = clamp(S.x, 50 * d, W - 50 * d); S.y = clamp(S.y, 70 * d, H - 90 * d);
@@ -359,12 +385,14 @@ export class HUD {
     if (P.underwater || P.breath < 1) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(cx - 80 * d, H - 150 * d, 160 * d, 6 * d); g.fillStyle = P.breath < 0.25 ? '#ff4b3e' : '#7bd0ff'; g.fillRect(cx - 80 * d, H - 150 * d, 160 * d * P.breath, 6 * d); }
     // vehicle HUD
     if (P.inVehicle) {
-      const v = P.inVehicle;
-      g.font = `700 ${40 * d}px Oswald`; g.textAlign = 'right'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 6 * d;
-      g.fillText(Math.round(Math.abs(v.speedKmh || 0)), W - 40 * d, H - 70 * d);
-      g.font = `600 ${13 * d}px Oswald`; g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText('KM/H', W - 40 * d, H - 52 * d);
-      if (v.health !== undefined) { g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(W - 200 * d, H - 40 * d, 160 * d, 5 * d); g.fillStyle = v.health < 0.3 ? '#ff4b3e' : '#e8c27a'; g.fillRect(W - 200 * d, H - 40 * d, 160 * d * Math.max(0, v.health), 5 * d); }
-      if (v.radioName) { g.textAlign = 'center'; g.font = `600 ${14 * d}px Oswald`; g.fillStyle = 'rgba(245,215,155,.9)'; g.fillText('♪ ' + v.radioName, cx, H - 40 * d); }
+      const v = P.inVehicle, tc = G.input.isTouch;
+      // touch: speed sits bottom-centre, the pedals own the right corner
+      const sx = tc ? cx : W - 40 * d, sy = tc ? H - 46 * d : H - 70 * d, bx = tc ? cx - 80 * d : W - 200 * d, by = tc ? H - 24 * d : H - 40 * d;
+      g.font = `700 ${40 * d}px Oswald`; g.textAlign = tc ? 'center' : 'right'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 6 * d;
+      g.fillText(Math.round(Math.abs(v.speedKmh || 0)), sx, sy);
+      g.font = `600 ${13 * d}px Oswald`; g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText('KM/H', sx + (tc ? 46 * d : 0), tc ? sy : H - 52 * d);
+      if (v.health !== undefined) { g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(bx, by, 160 * d, 5 * d); g.fillStyle = v.health < 0.3 ? '#ff4b3e' : '#e8c27a'; g.fillRect(bx, by, 160 * d * Math.max(0, v.health), 5 * d); }
+      if (v.radioName) { g.textAlign = 'center'; g.font = `600 ${14 * d}px Oswald`; g.fillStyle = 'rgba(245,215,155,.9)'; g.fillText('♪ ' + v.radioName, cx, tc ? H - 92 * d : H - 40 * d); }
       g.shadowBlur = 0;
     }
   }

@@ -418,7 +418,9 @@ transformed += inverse(mat3(modelMatrix * instanceMatrix)) * windOffset(iw.xyz, 
     // sugar cane clumps: tall thin stalks + leaf blades
     const out = { pos: [], nor: [], uv: [], col: [], wind: [], idx: [] };
     const R = new RNG(31);
-    for (let s = 0; s < 5; s++) {
+    // phones: fewer stalks per clump and sparser rows (the fields were ~750k triangles)
+    const lite = !!G.R?.quality?.lite, stalks = lite ? 3 : 5, sx = lite ? 2.2 : 1.6, sz = lite ? 1.5 : 1.1;
+    for (let s = 0; s < stalks; s++) {
       const ox = R.range(-0.25, 0.25), oz = R.range(-0.25, 0.25), H = R.range(2.2, 3.0);
       const pts = [], wid = [], nups = [], winds = [];
       for (let i = 0; i <= 3; i++) { const t = i / 3; pts.push(new THREE.Vector3(ox + t * 0.15, t * H, oz)); const a = new THREE.Vector3(0.05, 0, 0); a.fold = 0; wid.push(a); nups.push(new THREE.Vector3(0, 0, 1)); winds.push([t * t * 0.4, t]); }
@@ -441,7 +443,7 @@ transformed += inverse(mat3(modelMatrix * instanceMatrix)) * windOffset(iw.xyz, 
     const hm = this.W.hm, m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
     for (const F of this.W.caneFields) {
       const list = [];
-      for (let x = -F.w / 2; x < F.w / 2; x += 1.6) for (let z = -F.d / 2; z < F.d / 2; z += 1.1) {
+      for (let x = -F.w / 2; x < F.w / 2; x += sx) for (let z = -F.d / 2; z < F.d / 2; z += sz) {
         const px = F.x + x + R.range(-0.2, 0.2), pz = F.z + z + R.range(-0.2, 0.2);
         const h = hm.heightAt(px, pz);
         if (h < 1 || hm.roadDist[hm.idxAt(px, pz)] < 3 || hm.zoneMask[hm.idxAt(px, pz)]) continue;

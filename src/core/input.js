@@ -11,6 +11,37 @@ const BIND = {
   pause: ['Escape', 'KeyP'], skip: ['Enter', 'NumpadEnter', 'Backspace'],
 };
 
+// Phones and tablets (a finger is the main pointer). ?touch=1 / ?touch=0 force it for testing.
+let _touch = null;
+export function isTouchDevice() {
+  if (_touch !== null) return _touch;
+  const q = new URLSearchParams(location.search).get('touch');
+  _touch = q === '1' ? true : q === '0' ? false
+    : ('ontouchstart' in window) && (navigator.maxTouchPoints > 0) && !window.matchMedia('(pointer:fine)').matches;
+  return _touch;
+}
+
+// Key hints written for a keyboard, reworded for the touch buttons.
+const TOUCH_TEXT = [
+  [/Press \[1\] to draw it, aim with the right mouse button\./, 'Tap FIRE to draw it, then AIM to look down the sights.'],
+  [/Press \[E\] near a car to drive\. \[V\] switches the camera\./, 'Tap the prompt next to a car to drive. VIEW switches the camera.'],
+  [/ — slot \[\d\]/, ' — tap your ammo counter to switch'],
+  [/Walk up and \[E\] to/, 'Walk up and tap the prompt to'],
+  [/press \[Q\] to tag/i, 'tap TAG to tag'],
+  [/takedown \[F\]/, 'the TAKEDOWN button'],
+  [/Hold \[H\]/, 'Tap HEAL'],
+  [/press \[X\]/, 'tap VENDETTA'],
+  [/\[TAB\]/g, 'the ☰ menu'],
+  [/\s*\[T\]/g, ''],
+  [/\bClick\b/g, 'Tap'], [/\bclick\b/g, 'tap'],
+];
+const TOUCH_KEY = { E: 'USE', Q: 'TAG', F: 'TAKEDOWN', G: 'PETARDO', H: 'HEAL', X: 'VENDETTA', V: 'VIEW', R: 'RELOAD', C: 'CROUCH', M: 'MAP' };
+export function touchText(s) {
+  if (!s || typeof s !== 'string' || !isTouchDevice()) return s;
+  for (const [re, r] of TOUCH_TEXT) s = s.replace(re, r);
+  return s.replace(/\[([A-Z])\]/g, (m, k) => TOUCH_KEY[k] ? '(' + TOUCH_KEY[k] + ')' : m);
+}
+
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
@@ -69,7 +100,7 @@ export class Input {
       if (was && !this.locked) { this.lastUnlock = performance.now(); G.events.emit('input:unlock'); }
       if (this.locked) G.events.emit('input:lock');
     });
-    this.isTouch = ('ontouchstart' in window) && (navigator.maxTouchPoints > 0) && !window.matchMedia('(pointer:fine)').matches;
+    this.isTouch = isTouchDevice();
   }
 
   _gesture() {
